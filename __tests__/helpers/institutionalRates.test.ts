@@ -1,4 +1,5 @@
 import {
+  boostedYieldEndDateLabel,
   institutionalSupplyRewardRate,
 } from '@helpers/institutionalRates';
 import { getMarkets } from '@helpers/markets';
@@ -65,5 +66,16 @@ describe('institutionalSupplyRewardRate', () => {
       expect(usdg(15_000_000)).toEqual(rate(0.04));
       expect(usdg(100_000_000)).toEqual(rate(0.04));
     });
+  });
+});
+
+describe('boostedYieldEndDateLabel', () => {
+  test('each program shows its own end date', () => {
+    expect(boostedYieldEndDateLabel('usdc-institutional')).toEqual('December 8, 2026');
+    expect(boostedYieldEndDateLabel('usdg-institutional')).toEqual('February 16, 2027');
+  });
+
+  test('unknown markets fall back to the USDC program date', () => {
+    expect(boostedYieldEndDateLabel(undefined)).toEqual('December 8, 2026');
   });
 });

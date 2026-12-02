@@ -1,5 +1,5 @@
 import { Lightning } from '@components/Icons/Lightning';
-import { boostedYieldPromoIcon, INSTITUTIONAL_BOOST_END_DATE_LABEL } from '@helpers/institutionalRates';
+import { boostedYieldEndDateLabel, boostedYieldPromoIcon } from '@helpers/institutionalRates';
 import { InstitutionalWhitelistStatus } from '@helpers/institutionalWhitelist';
 import { formatRateFactor } from '@helpers/numbers';
 import { institutionalMarketUrl, INSTITUTIONAL_REGISTER_URL } from '@helpers/urls';
@@ -50,7 +50,7 @@ const BoostedSupplyRates = ({
             You are earning boosted yield
           </p>
           <p className="boosted-supply-rates__whitelist-card__subtitle L4 meta">
-            Boosted yield applies until {INSTITUTIONAL_BOOST_END_DATE_LABEL}.
+            Boosted yield applies until {boostedYieldEndDateLabel(marketSlug)}.
           </p>
         </div>
       </div>

@@ -33,6 +33,9 @@ export type InstitutionalRewardsProgram = {
   levelStepDollars: number;
   firstLevelDollars: number;
   lastLevelDollars: number;
+  // The date through which the program's boost applies, shown on the
+  // whitelisted card. Update when the program is extended.
+  boostEndDate: Date;
 };
 
 const USDC_INSTITUTIONAL_PROGRAM: InstitutionalRewardsProgram = {
@@ -40,6 +43,7 @@ const USDC_INSTITUTIONAL_PROGRAM: InstitutionalRewardsProgram = {
   levelStepDollars: 500_000,
   firstLevelDollars: 500_000,
   lastLevelDollars: 20_000_000,
+  boostEndDate: new Date(2026, 11, 8), // December 8, 2026 — a new schedule is coming separately
 };
 
 // USDG phase 1 (December, confirmed by product): the USDC mechanism rescaled
@@ -53,6 +57,7 @@ const USDG_INSTITUTIONAL_PROGRAM: InstitutionalRewardsProgram = {
   levelStepDollars: 500_000,
   firstLevelDollars: 500_000,
   lastLevelDollars: 10_000_000,
+  boostEndDate: new Date(2027, 1, 16), // February 16, 2027 — provisional, product may move it
 };
 
 // Programs are keyed by the market's slug (MarketData['slug']). A market whose
@@ -63,18 +68,25 @@ const INSTITUTIONAL_REWARDS_PROGRAMS: { [slug: string]: InstitutionalRewardsProg
   'usdg-institutional': USDG_INSTITUTIONAL_PROGRAM,
 };
 
-// The date through which the boosted yield programs apply, shown on the
-// whitelisted card. Update when a program is extended.
-// TODO: both programs currently share this end date; if they ever diverge, the
-// label needs to move into InstitutionalRewardsProgram and be threaded through
-// BoostedSupplyRates / WhitelistStatusBanner per market.
-export const INSTITUTIONAL_BOOST_END_DATE = new Date(2026, 11, 8); // December 8, 2026
-// Display form of the end date, formatted once at module load
-export const INSTITUTIONAL_BOOST_END_DATE_LABEL = INSTITUTIONAL_BOOST_END_DATE.toLocaleDateString('en-US', {
-  month: 'long',
-  day: 'numeric',
-  year: 'numeric',
-});
+// A market whose slug has no program entry falls back to the USDC program,
+// preserving the behavior from when there was a single institutional market
+function programFor(marketSlug?: string): InstitutionalRewardsProgram {
+  return (
+    (marketSlug !== undefined ? INSTITUTIONAL_REWARDS_PROGRAMS[marketSlug] : undefined) ?? USDC_INSTITUTIONAL_PROGRAM
+  );
+}
+
+/**
+ * Display form of the date through which a market's boost applies, for the
+ * "Boosted yield applies until ..." sentence.
+ */
+export function boostedYieldEndDateLabel(marketSlug?: string): string {
+  return programFor(marketSlug).boostEndDate.toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
 
 const DOLLAR_SCALE = 10n ** BigInt(PRICE_PRECISION);
 
@@ -86,8 +98,7 @@ const DOLLAR_SCALE = 10n ** BigInt(PRICE_PRECISION);
  * @returns the reward supply rate, at FACTOR_PRECISION
  */
 export function institutionalSupplyRewardRate(totalSuppliedUsd: bigint, marketSlug?: string): bigint {
-  const program =
-    (marketSlug !== undefined ? INSTITUTIONAL_REWARDS_PROGRAMS[marketSlug] : undefined) ?? USDC_INSTITUTIONAL_PROGRAM;
+  const program = programFor(marketSlug);
 
   if (totalSuppliedUsd < BigInt(program.firstLevelDollars) * DOLLAR_SCALE) {
     return 0n;
