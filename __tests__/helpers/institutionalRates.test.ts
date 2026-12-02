@@ -43,14 +43,27 @@ describe('institutionalSupplyRewardRate', () => {
     expect(institutionalSupplyRewardRate(dollars(500_000), 'some-future-market')).toEqual(rate(1.6));
   });
 
-  // PLACEHOLDER coverage: the USDG program mirrors the USDC schedule until
-  // product finalizes its own formula. When the real schedule lands, replace
-  // these expectations with the USDG program's values.
-  test('the USDG program currently mirrors the USDC schedule', () => {
-    for (const supplied of [0, 499_999, 500_000, 1_000_000, 10_000_000, 100_000_000]) {
-      expect(institutionalSupplyRewardRate(dollars(supplied), 'usdg-institutional')).toEqual(
-        institutionalSupplyRewardRate(dollars(supplied), 'usdc-institutional'),
-      );
-    }
+  // USDG phase 1: $400k/yr budget over $500k levels up to the $10M cap
+  describe('the USDG program', () => {
+    const usdg = (supplied: number) => institutionalSupplyRewardRate(dollars(supplied), 'usdg-institutional');
+
+    test('pays nothing below the first level', () => {
+      expect(usdg(0)).toEqual(0n);
+      expect(usdg(499_999)).toEqual(0n);
+    });
+
+    test('pays the rate of the largest level reached', () => {
+      expect(usdg(500_000)).toEqual(rate(0.8));
+      expect(usdg(999_999)).toEqual(rate(0.8));
+      expect(usdg(1_000_000)).toEqual(rate(0.4));
+      expect(usdg(2_000_000)).toEqual(rate(0.2));
+      expect(usdg(5_000_000)).toEqual(rate(0.08));
+      expect(usdg(10_000_000)).toEqual(rate(0.04));
+    });
+
+    test('holds the cap rate as the market grows past the incentivized cap', () => {
+      expect(usdg(15_000_000)).toEqual(rate(0.04));
+      expect(usdg(100_000_000)).toEqual(rate(0.04));
+    });
   });
 });

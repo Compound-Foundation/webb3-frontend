@@ -1,4 +1,4 @@
-import { INSTITUTIONAL_MARKET_URL } from '@helpers/urls';
+import { institutionalMarketUrl } from '@helpers/urls';
 // Imported as modules so the built URLs stay relative to the bundle and work
 // on subpath hosting (IPFS previews); root-absolute /images/ srcs would 404 there
 import usdgCoinSecondaryUrl from '@images/institutional-usdg-coin-secondary.png';
@@ -39,7 +39,7 @@ const InstitutionalBanner = ({ market }: InstitutionalBannerProps) => {
           {market.isNew && <span className="new-badge new-badge--large label mobile-only">{NEW}</span>}
           <a
             className="button button--large institutional-banner__learn-more"
-            href={INSTITUTIONAL_MARKET_URL}
+            href={institutionalMarketUrl(market.slug)}
             target="_blank"
             rel="noreferrer"
           >

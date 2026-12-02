@@ -9,7 +9,7 @@ import { useWrappedLending } from '@contexts/WrappedLendingContext';
 import { institutionalWhitelistStatus } from '@helpers/institutionalWhitelist';
 import { getMarket, isV2Market } from '@helpers/markets';
 import { formatTokenBalance, getTokenValue, PRICE_PRECISION } from '@helpers/numbers';
-import { getBlockExplorerUrlForAddress, INSTITUTIONAL_MARKET_URL } from '@helpers/urls';
+import { getBlockExplorerUrlForAddress, institutionalMarketUrl } from '@helpers/urls';
 import { CTokenWithMarketState, Currency, StateType, TokenWithMarketState } from '@types';
 
 import AdditionalMarketDataPanel from './components/AdditionalMarketDataPanel';
@@ -333,7 +333,7 @@ const Market = ({ web3 }: MarketsProps) => {
               {configMarket?.institutional && (
                 <a
                   className="button button--large token-pair__learn-more"
-                  href={INSTITUTIONAL_MARKET_URL}
+                  href={institutionalMarketUrl(configMarket?.slug)}
                   target="_blank"
                   rel="noreferrer"
                 >

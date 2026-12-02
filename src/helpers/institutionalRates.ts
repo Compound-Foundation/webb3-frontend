@@ -42,13 +42,17 @@ const USDC_INSTITUTIONAL_PROGRAM: InstitutionalRewardsProgram = {
   lastLevelDollars: 20_000_000,
 };
 
-// PLACEHOLDER: the USDG market runs its own boosted-yield program, but its
-// schedule is still being finalized by product. It mirrors the USDC program
-// until the real formula lands — update this entry (or the formula in
-// institutionalSupplyRewardRate, if the program's shape differs) before the
-// USDG program's terms are announced.
+// USDG phase 1 (December, confirmed by product): the USDC mechanism rescaled
+// to a $10M incentivized supply cap at up to 4% — a $400k/yr budget, so
+// $500k -> 80%, $1M -> 40%, ... $10M+ -> 4%, paid in USDG terms.
+// Phase 2 (January): the cap rises to $20M at the same 4% — update to an
+// $800k budget and a $20M last level. Later phases will keep adjusting the
+// cap and the at-cap rate (1-3%).
 const USDG_INSTITUTIONAL_PROGRAM: InstitutionalRewardsProgram = {
-  ...USDC_INSTITUTIONAL_PROGRAM,
+  rewardsBudgetDollarsPerYear: 400_000,
+  levelStepDollars: 500_000,
+  firstLevelDollars: 500_000,
+  lastLevelDollars: 10_000_000,
 };
 
 // Programs are keyed by the market's slug (MarketData['slug']). A market whose

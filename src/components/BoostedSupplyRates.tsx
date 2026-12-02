@@ -2,7 +2,7 @@ import { Lightning } from '@components/Icons/Lightning';
 import { boostedYieldPromoIcon, INSTITUTIONAL_BOOST_END_DATE_LABEL } from '@helpers/institutionalRates';
 import { InstitutionalWhitelistStatus } from '@helpers/institutionalWhitelist';
 import { formatRateFactor } from '@helpers/numbers';
-import { INSTITUTIONAL_MARKET_URL, INSTITUTIONAL_REGISTER_URL } from '@helpers/urls';
+import { institutionalMarketUrl, INSTITUTIONAL_REGISTER_URL } from '@helpers/urls';
 
 type BoostedSupplyRatesProps = {
   // The market's regular floating supply rate, at FACTOR_PRECISION
@@ -84,7 +84,7 @@ const BoostedSupplyRates = ({
           </p>
           <a
             className="boosted-supply-rates__whitelist-card__link L4"
-            href={INSTITUTIONAL_MARKET_URL}
+            href={institutionalMarketUrl(marketSlug)}
             target="_blank"
             rel="noreferrer"
           >
