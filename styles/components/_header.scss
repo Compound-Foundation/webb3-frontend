@@ -375,6 +375,10 @@
       &.market-selector {
         margin-right: auto;
       }
+
+      &.market-selector--unavailable {
+        margin: 0 0.75rem 0 auto;
+      }
     }
 
     &__wallet-menu {
