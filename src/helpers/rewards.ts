@@ -65,8 +65,9 @@ export const getMarketRewardsAPRs = (
   if (market?.institutional) {
     return {
       borrowRewardsAPR: 0n,
-      // Without a whitelisted supply figure the rate uses total supply, which is at least as
-      // large, so the app shows a lower boost in place of none
+      // Without a whitelisted supply figure the rate uses total supply, so that some boost still
+      // shows. Total supply is at least as large, so this rate is lower or equal, except while
+      // whitelisted supply is under the minimum: there the true rate is zero and this one may not be
       supplyRewardsAPR: institutionalSupplyRewardRate(whitelistedBaseSupplyInDollars ?? totalBaseSupplyInDollars),
       isInstitutional: true,
     };

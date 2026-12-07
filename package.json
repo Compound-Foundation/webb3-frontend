@@ -9,7 +9,7 @@
     "build": "tsc && vite build && node scripts/check-production-react.js dist",
     "preview": "vite preview",
     "export:extra": "mkdir ./out/markets && cp ./out/markets.html ./out/markets/index.html",
-    "sleuth": "forge build --via-ir --root ./src/helpers -C Sleuth -o sleuth/out",
+    "sleuth": "forge build --via-ir --use 0.8.25 --evm-version paris --optimize --optimizer-runs 200 --root ./src/helpers -C Sleuth -o sleuth/out",
     "test": "TZ=UTC jest",
     "test:fork-runner": "node --test scripts/lib/__tests__/wrapped-fork-runner.test.js",
     "test:production-react-check": "node --test scripts/lib/__tests__/development-react.test.js",

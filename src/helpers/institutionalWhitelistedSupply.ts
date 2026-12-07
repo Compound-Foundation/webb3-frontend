@@ -8,10 +8,17 @@ import { Sleuth } from '@helpers/sleuth/sleuth';
 import { getSleuthOptions } from '@helpers/sleuth/sleuthOptions';
 import { MarketData, MarketDataLoaded } from '@types';
 
-/** A market's whitelisted and total base supply, in base units, read at the same block. */
+/** What the whitelisted addresses of a market have supplied. */
 export type WhitelistedSupply = {
+  /** Their combined base supply balance, in base units. */
   whitelistedSupply: bigint;
-  totalSupply: bigint;
+  /** The number of base units in one whole base token. */
+  baseScale: bigint;
+};
+
+type WhitelistedSupplyResponse = {
+  whitelistedSupply: BigNumber;
+  baseScale: BigNumber;
 };
 
 type WhitelistedSupplyQueryArgs = [
@@ -19,19 +26,27 @@ type WhitelistedSupplyQueryArgs = [
   string[], // accounts to sum
 ];
 
-type WhitelistedSupplyResponse = {
-  whitelistedSupply: BigNumber;
-  totalSupply: BigNumber;
-};
-
 const QUERY = Sleuth.querySol<WhitelistedSupplyResponse, WhitelistedSupplyQueryArgs>(WhitelistedSupplyQuery);
+
+// How long a read may take before the app gives up on it. The boosted rate is one figure among the
+// market data, so a slow read must not hold the rest back for the two minutes ethers allows.
+export const WHITELISTED_SUPPLY_READ_TIMEOUT_MS = 5_000;
+
+function rejectAfter(milliseconds: number): { deadline: Promise<never>; cancel: () => void } {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error(`No response within ${milliseconds} ms`)), milliseconds);
+  });
+  return { deadline, cancel: () => clearTimeout(timeoutId) };
+}
 
 /**
  * Reads how much of an institutional market's supply belongs to the whitelisted
  * addresses that earn the boosted rate, in one RPC call.
  *
- * The read never rejects. A failure is logged and returns undefined, and the
- * caller then computes the boosted rate from the market's total supply.
+ * The read never rejects and settles within WHITELISTED_SUPPLY_READ_TIMEOUT_MS.
+ * A failure or a late answer is logged and returns undefined, and the caller
+ * then computes the boosted rate from the market's total supply.
  * @returns undefined for a market that is not institutional, or when the read fails
  */
 export async function queryWhitelistedSupply(
@@ -42,16 +57,20 @@ export async function queryWhitelistedSupply(
     return undefined;
   }
 
+  const { deadline, cancel } = rejectAfter(WHITELISTED_SUPPLY_READ_TIMEOUT_MS);
   try {
     const provider = new StaticJsonRpcProvider(providerConnection);
     const sleuth = new Sleuth(provider, getSleuthOptions(market.chainInformation.chainId));
-    const response = await sleuth.fetch<WhitelistedSupplyResponse, WhitelistedSupplyQueryArgs>(QUERY, [
-      market.marketAddress,
-      rewardEarningWhitelistedAddresses(),
+    const response = await Promise.race([
+      sleuth.fetch<WhitelistedSupplyResponse, WhitelistedSupplyQueryArgs>(QUERY, [
+        market.marketAddress,
+        rewardEarningWhitelistedAddresses(),
+      ]),
+      deadline,
     ]);
     return {
       whitelistedSupply: response.whitelistedSupply.toBigInt(),
-      totalSupply: response.totalSupply.toBigInt(),
+      baseScale: response.baseScale.toBigInt(),
     };
   } catch (error) {
     console.error(
@@ -59,25 +78,24 @@ export async function queryWhitelistedSupply(
       error,
     );
     return undefined;
+  } finally {
+    cancel();
   }
 }
 
 /**
- * The dollar value of a market's whitelisted supply: the whitelisted share of
- * the market's total supplied value.
- * @param totalSuppliedUsd the market's total supplied value in dollars, at PRICE_PRECISION
+ * The dollar value of a market's whitelisted supply, converted the way the
+ * callers convert the market's total supply.
  * @param whitelistedSupply the result of queryWhitelistedSupply
+ * @param baseAssetPriceUsd the base asset's dollar price, at PRICE_PRECISION
  * @returns the whitelisted supplied value at PRICE_PRECISION, or undefined when there is no read to use
  */
 export function whitelistedSuppliedUsd(
-  totalSuppliedUsd: bigint,
   whitelistedSupply: WhitelistedSupply | undefined,
+  baseAssetPriceUsd: bigint,
 ): bigint | undefined {
   if (whitelistedSupply === undefined) {
     return undefined;
   }
-  if (whitelistedSupply.totalSupply === 0n) {
-    return 0n;
-  }
-  return (totalSuppliedUsd * whitelistedSupply.whitelistedSupply) / whitelistedSupply.totalSupply;
+  return (whitelistedSupply.whitelistedSupply * baseAssetPriceUsd) / whitelistedSupply.baseScale;
 }

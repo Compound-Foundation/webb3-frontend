@@ -11,7 +11,7 @@ import {
   whitelistedSuppliedUsd,
 } from '@helpers/institutionalWhitelistedSupply';
 import { filterLegacyCollateralSymbols } from '@helpers/legacyCollateral';
-import { getMarket, getMarketDescriptors } from '@helpers/markets';
+import { getMarket, getMarketDescriptors, getMarkets } from '@helpers/markets';
 import { BASE_FACTOR, FACTOR_PRECISION, PRICE_PRECISION } from '@helpers/numbers';
 import { getMarketRewardsAPRs } from '@helpers/rewards';
 import { getHistoricalMarketSummaryEndpoint, getLatestMarketSummaryEndpoint } from '@helpers/urls';
@@ -57,20 +57,28 @@ type MarketSummaryResponse = {
 };
 
 const getState = async (rewardsState: RewardsState, includeTestnets = false,): Promise<MarketOverviewState> => {
+  // Started before the API requests so that it runs alongside them. The reads never reject.
+  const whitelistedSuppliesRead = queryWhitelistedSupplies();
+
   const latestMarketSummariesResponse = await fetch(getLatestMarketSummaryEndpoint(includeTestnets));
   const latestMarketSummaries = await latestMarketSummariesResponse.json();
 
   const convertedLatestMarketSummaries: MarketSummaryResponse[] = latestMarketSummaries.map(convertApiResponse);
-  const whitelistedSupplies = await queryWhitelistedSupplies(convertedLatestMarketSummaries);
-  const sanitizedLatestMarketSummaries: MarketSummary[] = convertedLatestMarketSummaries.map((marketSummary, index) =>
-    sanitizeMarketSummary(marketSummary, rewardsState, whitelistedSupplies[index])
-  );
 
   const historicalMarketSummariesResponse = await fetch(getHistoricalMarketSummaryEndpoint(includeTestnets));
   const historicalMarketSummaries = await historicalMarketSummariesResponse.json();
   const sanitizedHistoricalMarketSummaries: MarketSummary[] = historicalMarketSummaries
     .map(convertApiResponse)
     .map((marketSummary: MarketSummaryResponse) => sanitizeMarketSummary(marketSummary));
+
+  const whitelistedSupplies = await whitelistedSuppliesRead;
+  const sanitizedLatestMarketSummaries: MarketSummary[] = convertedLatestMarketSummaries.map((marketSummary) =>
+    sanitizeMarketSummary(
+      marketSummary,
+      rewardsState,
+      whitelistedSupplies.get(marketSummary.comet.address.toLowerCase())
+    )
+  );
 
   // Aggregate historical summaries by date
   const aggregatedHistoricalSummaries = sanitizedHistoricalMarketSummaries.reduce<AggregatedHistoricalSummary[]>(
@@ -102,20 +110,20 @@ const getState = async (rewardsState: RewardsState, includeTestnets = false,): P
 };
 
 /**
- * Reads the whitelisted supply of each institutional market among the summaries, one RPC call a
- * market, on the market's own chain.
- * @returns one entry per summary, in order; undefined for a market that is not institutional or
- * whose read failed
+ * Reads the whitelisted supply of every institutional market, one RPC call a market, on the
+ * market's own chain.
+ * @returns the whitelisted supply by lowercased market address; a market whose read failed has no
+ * usable entry
  */
-const queryWhitelistedSupplies = (
-  marketSummaries: MarketSummaryResponse[]
-): Promise<(WhitelistedSupply | undefined)[]> =>
-  Promise.all(
-    marketSummaries.map((marketSummary) => {
-      const market = getMarket(marketSummary.chainId, marketSummary.comet.address);
-      return market === undefined ? undefined : queryWhitelistedSupply(market.chainInformation.url, market);
-    })
+const queryWhitelistedSupplies = async (): Promise<Map<string, WhitelistedSupply | undefined>> => {
+  const institutionalMarkets = getMarkets(true).filter((market) => market.institutional);
+  const whitelistedSupplies = await Promise.all(
+    institutionalMarkets.map((market) => queryWhitelistedSupply(market.chainInformation.url, market))
   );
+  return new Map(
+    institutionalMarkets.map((market, index) => [market.marketAddress.toLowerCase(), whitelistedSupplies[index]])
+  );
+};
 
 /**
  * Sanitize the values we get back from the API to a form that is more consistent
@@ -188,7 +196,7 @@ export const sanitizeMarketSummary = (
         marketRewards,
         totalSupplyValueInDollars,
         totalBorrowValueInDollars,
-        whitelistedSuppliedUsd(totalSupplyValueInDollars, whitelistedSupply)
+        whitelistedSuppliedUsd(whitelistedSupply, usdPrice)
       );
     })()),
     isRewardsLoading: !!market?.rewardsOverwrite && marketRewards?.[0] === StateType.Loading,

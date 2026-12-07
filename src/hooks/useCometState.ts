@@ -330,7 +330,7 @@ const formatCometStateHydrated = (
       rewards,
       totalBaseSupplyInDollars,
       totalBaseBorrowInDollars,
-      whitelistedSuppliedUsd(totalBaseSupplyInDollars, whitelistedSupply)
+      whitelistedSuppliedUsd(whitelistedSupply, baseAssetDollarPrice.toBigInt())
     ),
     isRewardsLoading: rewards[0] === StateType.Loading
   };
@@ -446,7 +446,7 @@ const formatCometStateNoWallet = (
       rewards,
       totalBaseSupplyInDollars,
       totalBaseBorrowInDollars,
-      whitelistedSuppliedUsd(totalBaseSupplyInDollars, whitelistedSupply)
+      whitelistedSuppliedUsd(whitelistedSupply, baseAssetDollarPrice.toBigInt())
     ),
     isRewardsLoading: rewards[0] === StateType.Loading
   };

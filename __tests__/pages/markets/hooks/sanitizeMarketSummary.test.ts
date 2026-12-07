@@ -57,13 +57,28 @@ describe('sanitizeMarketSummary', () => {
       '10000000'
     ) as any;
 
-    test('uses the whitelisted share of the total supplied value', () => {
-      // 40% of $10M is whitelisted: 2,000 a day over $4M is 18.25%
+    test('uses the whitelisted supply, not the total supplied value from the API', () => {
+      // $4M of USDC is whitelisted: 2,000 a day over $4M is 18.25%
       const result = sanitizeMarketSummary(response, [StateType.Loading], {
         whitelistedSupply: 4_000_000_000_000n,
-        totalSupply: 10_000_000_000_000n,
+        baseScale: 1_000_000n,
       });
       expect(result.supplyRewardsAPR).toEqual(1825n * 10n ** 14n);
+    });
+
+    test('shows the rate once whitelisted supply reaches the minimum, while the API total is still under it', () => {
+      const staleResponse = makeResponse(
+        institutionalMarket.chainInformation.chainId,
+        institutionalMarket.marketAddress,
+        [],
+        '400000'
+      ) as any;
+      const result = sanitizeMarketSummary(staleResponse, [StateType.Loading], {
+        whitelistedSupply: 600_000_000_000n,
+        baseScale: 1_000_000n,
+      });
+      // 730,000 / 600,000
+      expect(result.supplyRewardsAPR).toEqual((730_000n * 10n ** 18n) / 600_000n);
     });
 
     test('falls back to the total supplied value without a whitelisted supply read', () => {

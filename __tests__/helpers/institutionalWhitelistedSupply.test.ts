@@ -5,7 +5,11 @@ import {
   InstitutionalWhitelistStatus,
   rewardEarningWhitelistedAddresses,
 } from '@helpers/institutionalWhitelist';
-import { queryWhitelistedSupply, whitelistedSuppliedUsd } from '@helpers/institutionalWhitelistedSupply';
+import {
+  queryWhitelistedSupply,
+  WHITELISTED_SUPPLY_READ_TIMEOUT_MS,
+  whitelistedSuppliedUsd,
+} from '@helpers/institutionalWhitelistedSupply';
 import { getMarkets } from '@helpers/markets';
 
 const mockSleuthFetch = jest.fn();
@@ -60,12 +64,12 @@ describe('queryWhitelistedSupply', () => {
   test('asks for the reward-earning addresses of the market in one query', async () => {
     mockSleuthFetch.mockResolvedValueOnce({
       whitelistedSupply: BigNumber.from(4_000_000),
-      totalSupply: BigNumber.from(10_000_000),
+      baseScale: BigNumber.from(1_000_000),
     });
 
     const result = await queryWhitelistedSupply('http://localhost:8545', institutionalMarket);
 
-    expect(result).toEqual({ whitelistedSupply: 4_000_000n, totalSupply: 10_000_000n });
+    expect(result).toEqual({ whitelistedSupply: 4_000_000n, baseScale: 1_000_000n });
     expect(mockSleuthFetch).toHaveBeenCalledTimes(1);
     expect(mockSleuthFetch.mock.calls[0][1]).toEqual([
       institutionalMarket.marketAddress,
@@ -90,22 +94,41 @@ describe('queryWhitelistedSupply', () => {
     expect(consoleError).toHaveBeenCalledTimes(1);
     expect(consoleError.mock.calls[0][1]).toBe(failure);
   });
+
+  test('gives up on a read that does not answer in time, logs it and returns undefined', async () => {
+    jest.useFakeTimers();
+    try {
+      mockSleuthFetch.mockReturnValueOnce(new Promise(() => undefined));
+
+      const read = queryWhitelistedSupply('http://localhost:8545', institutionalMarket);
+      jest.advanceTimersByTime(WHITELISTED_SUPPLY_READ_TIMEOUT_MS);
+
+      await expect(read).resolves.toBeUndefined();
+      expect(consoleError).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 
 describe('whitelistedSuppliedUsd', () => {
-  const totalSuppliedUsd = 10_000_000n * 10n ** 8n;
+  const usdcScale = 10n ** 6n;
+  const oneDollar = 10n ** 8n;
 
-  test('scales the total supplied value by the whitelisted share', () => {
-    expect(whitelistedSuppliedUsd(totalSuppliedUsd, { whitelistedSupply: 4n, totalSupply: 10n })).toBe(
+  test('prices the whitelisted supply in dollars at PRICE_PRECISION', () => {
+    expect(whitelistedSuppliedUsd({ whitelistedSupply: 4_000_000n * usdcScale, baseScale: usdcScale }, oneDollar)).toBe(
       4_000_000n * 10n ** 8n,
     );
   });
 
-  test('is undefined without a read, so that the caller falls back to total supply', () => {
-    expect(whitelistedSuppliedUsd(totalSuppliedUsd, undefined)).toBeUndefined();
+  test('uses the price and the base scale it is given', () => {
+    const wethScale = 10n ** 18n;
+    expect(
+      whitelistedSuppliedUsd({ whitelistedSupply: 2n * wethScale, baseScale: wethScale }, 1_500n * oneDollar),
+    ).toBe(3_000n * 10n ** 8n);
   });
 
-  test('is zero for an empty market', () => {
-    expect(whitelistedSuppliedUsd(0n, { whitelistedSupply: 0n, totalSupply: 0n })).toBe(0n);
+  test('is undefined without a read, so that the caller falls back to total supply', () => {
+    expect(whitelistedSuppliedUsd(undefined, oneDollar)).toBeUndefined();
   });
 });

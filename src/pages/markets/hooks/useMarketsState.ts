@@ -273,7 +273,7 @@ const getState = async (rawProvider: JsonRpcProvider, market: MarketData | Marke
       rewardsState,
       totalSupplyValueInDollars,
       totalBorrowValueInDollars,
-      whitelistedSuppliedUsd(totalSupplyValueInDollars, await whitelistedSupplyRead)
+      whitelistedSuppliedUsd(await whitelistedSupplyRead, baseAssetWithState.baseAssetPriceInDollars)
     ),
     isRewardsLoading: rewardsState[0] === StateType.Loading,
   };
