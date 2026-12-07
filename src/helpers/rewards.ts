@@ -37,7 +37,10 @@ export const getMarketRewardsAPRs = (
   market: MarketData | MarketDataLoaded,
   rewards: RewardsState,
   totalBaseSupplyInDollars: bigint,
-  totalBaseBorrowInDollars: bigint
+  totalBaseBorrowInDollars: bigint,
+  // The value supplied by whitelisted addresses, for an institutional market.
+  // Undefined when it could not be read.
+  whitelistedBaseSupplyInDollars?: bigint
 ): MarketRewardsAPRs => {
   if (market?.rewardsOverwrite) {
     const rewardState = rewards[1]
@@ -62,7 +65,9 @@ export const getMarketRewardsAPRs = (
   if (market?.institutional) {
     return {
       borrowRewardsAPR: 0n,
-      supplyRewardsAPR: institutionalSupplyRewardRate(totalBaseSupplyInDollars),
+      // Without a whitelisted supply figure the rate uses total supply, which is at least as
+      // large, so the app shows a lower boost in place of none
+      supplyRewardsAPR: institutionalSupplyRewardRate(whitelistedBaseSupplyInDollars ?? totalBaseSupplyInDollars),
       isInstitutional: true,
     };
   }

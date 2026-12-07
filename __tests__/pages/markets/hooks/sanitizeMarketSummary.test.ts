@@ -1,15 +1,22 @@
+import { getMarkets } from '@helpers/markets';
 import { sanitizeMarketSummary } from '@pages/markets/hooks/useMarketsOverviewState';
+import { StateType } from '@types';
 
 // Ethereum Mainnet USDC comet (from deployments/mainnet/usdc/roots.json)
 const MAINNET_USDC_COMET = '0xc3d688B66703497DAA19211EEdff47f25384cdc3';
 
-const makeResponse = (chainId: number, cometAddress: string, collateralAssetSymbols: string[] | null) => ({
+const makeResponse = (
+  chainId: number,
+  cometAddress: string,
+  collateralAssetSymbols: string[] | null,
+  totalSupplyValue = '0'
+) => ({
   chainId,
   comet: { address: cometAddress },
   borrowApr: '0',
   supplyApr: '0',
   totalBorrowValue: '0',
-  totalSupplyValue: '0',
+  totalSupplyValue,
   totalCollateralValue: '0',
   utilization: '0',
   timestamp: 0,
@@ -36,5 +43,32 @@ describe('sanitizeMarketSummary', () => {
   test('returns empty array when collateralAssetSymbols is null', () => {
     const result = sanitizeMarketSummary(makeResponse(1, MAINNET_USDC_COMET, null) as any);
     expect(result.collateralAssetSymbols).toEqual([]);
+  });
+
+  describe('institutional market boosted rate', () => {
+    const institutionalMarket = getMarkets(true).find((market) => market.institutional);
+    if (institutionalMarket === undefined) {
+      throw new Error('Expected an institutional market to be configured');
+    }
+    const response = makeResponse(
+      institutionalMarket.chainInformation.chainId,
+      institutionalMarket.marketAddress,
+      [],
+      '10000000'
+    ) as any;
+
+    test('uses the whitelisted share of the total supplied value', () => {
+      // 40% of $10M is whitelisted: 2,000 a day over $4M is 18.25%
+      const result = sanitizeMarketSummary(response, [StateType.Loading], {
+        whitelistedSupply: 4_000_000_000_000n,
+        totalSupply: 10_000_000_000_000n,
+      });
+      expect(result.supplyRewardsAPR).toEqual(1825n * 10n ** 14n);
+    });
+
+    test('falls back to the total supplied value without a whitelisted supply read', () => {
+      const result = sanitizeMarketSummary(response, [StateType.Loading], undefined);
+      expect(result.supplyRewardsAPR).toEqual(73n * 10n ** 15n);
+    });
   });
 });

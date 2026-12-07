@@ -1,0 +1,111 @@
+import { BigNumber } from '@ethersproject/bignumber';
+
+import {
+  institutionalWhitelistStatus,
+  InstitutionalWhitelistStatus,
+  rewardEarningWhitelistedAddresses,
+} from '@helpers/institutionalWhitelist';
+import { queryWhitelistedSupply, whitelistedSuppliedUsd } from '@helpers/institutionalWhitelistedSupply';
+import { getMarkets } from '@helpers/markets';
+
+const mockSleuthFetch = jest.fn();
+jest.mock('@helpers/sleuth/sleuth', () => {
+  const Sleuth = jest.fn().mockImplementation(() => ({ fetch: (...args: unknown[]) => mockSleuthFetch(...args) }));
+  return { Sleuth: Object.assign(Sleuth, { querySol: jest.fn(() => 'query') }) };
+});
+
+const TEST_ACCOUNTS = ['0xB819706e897eaCf235CdB5048962bD65873202C4', '0x3e323C347D4bdd129741fE202b4038EE460BEb50'];
+
+const institutionalMarket = getMarkets(true).find((market) => market.institutional);
+const standardMarket = getMarkets(true).find((market) => !market.institutional);
+
+if (institutionalMarket === undefined || standardMarket === undefined) {
+  throw new Error('Expected both an institutional and a standard market to be configured');
+}
+
+describe('rewardEarningWhitelistedAddresses', () => {
+  test('leaves out the test accounts, which stay whitelisted', () => {
+    const addresses = rewardEarningWhitelistedAddresses();
+
+    for (const testAccount of TEST_ACCOUNTS) {
+      expect(addresses).not.toContain(testAccount.toLowerCase());
+      expect(institutionalWhitelistStatus(testAccount)).toBe(InstitutionalWhitelistStatus.Whitelisted);
+    }
+  });
+
+  test('lists each whitelisted address once, lowercased', () => {
+    const addresses = rewardEarningWhitelistedAddresses();
+
+    expect(addresses.length).toBeGreaterThan(0);
+    expect(new Set(addresses).size).toBe(addresses.length);
+    for (const address of addresses) {
+      expect(address).toBe(address.toLowerCase());
+      expect(institutionalWhitelistStatus(address)).toBe(InstitutionalWhitelistStatus.Whitelisted);
+    }
+  });
+});
+
+describe('queryWhitelistedSupply', () => {
+  let consoleError: jest.SpyInstance;
+
+  beforeEach(() => {
+    mockSleuthFetch.mockReset();
+    consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    consoleError.mockRestore();
+  });
+
+  test('asks for the reward-earning addresses of the market in one query', async () => {
+    mockSleuthFetch.mockResolvedValueOnce({
+      whitelistedSupply: BigNumber.from(4_000_000),
+      totalSupply: BigNumber.from(10_000_000),
+    });
+
+    const result = await queryWhitelistedSupply('http://localhost:8545', institutionalMarket);
+
+    expect(result).toEqual({ whitelistedSupply: 4_000_000n, totalSupply: 10_000_000n });
+    expect(mockSleuthFetch).toHaveBeenCalledTimes(1);
+    expect(mockSleuthFetch.mock.calls[0][1]).toEqual([
+      institutionalMarket.marketAddress,
+      rewardEarningWhitelistedAddresses(),
+    ]);
+  });
+
+  test('makes no query for a market that is not institutional', async () => {
+    const result = await queryWhitelistedSupply('http://localhost:8545', standardMarket);
+
+    expect(result).toBeUndefined();
+    expect(mockSleuthFetch).not.toHaveBeenCalled();
+  });
+
+  test('logs a failed read and returns undefined in place of rejecting', async () => {
+    const failure = new Error('call revert exception');
+    mockSleuthFetch.mockRejectedValueOnce(failure);
+
+    const result = await queryWhitelistedSupply('http://localhost:8545', institutionalMarket);
+
+    expect(result).toBeUndefined();
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError.mock.calls[0][1]).toBe(failure);
+  });
+});
+
+describe('whitelistedSuppliedUsd', () => {
+  const totalSuppliedUsd = 10_000_000n * 10n ** 8n;
+
+  test('scales the total supplied value by the whitelisted share', () => {
+    expect(whitelistedSuppliedUsd(totalSuppliedUsd, { whitelistedSupply: 4n, totalSupply: 10n })).toBe(
+      4_000_000n * 10n ** 8n,
+    );
+  });
+
+  test('is undefined without a read, so that the caller falls back to total supply', () => {
+    expect(whitelistedSuppliedUsd(totalSuppliedUsd, undefined)).toBeUndefined();
+  });
+
+  test('is zero for an empty market', () => {
+    expect(whitelistedSuppliedUsd(0n, { whitelistedSupply: 0n, totalSupply: 0n })).toBe(0n);
+  });
+});

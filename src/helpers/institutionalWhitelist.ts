@@ -34,6 +34,25 @@ const WHITELISTED_ADDRESSES: string[] = [
   '0x4F2083f5fBede34C2714aFfb3105539775f7FE64',
 ];
 
+// Whitelisted addresses that exist for testing only. They see the whitelisted
+// experience, but their balances are left out of the boosted rate.
+const TEST_ADDRESSES: string[] = [
+  '0xB819706e897eaCf235CdB5048962bD65873202C4',
+  '0x3e323C347D4bdd129741fE202b4038EE460BEb50',
+];
+
+/**
+ * The whitelisted addresses whose supply earns the boosted rate: the whitelist
+ * without the test accounts, lowercased, each address once.
+ */
+export function rewardEarningWhitelistedAddresses(): string[] {
+  const testAddresses = new Set(TEST_ADDRESSES.map((address) => address.toLowerCase()));
+  const addresses = WHITELISTED_ADDRESSES.map((address) => address.toLowerCase()).filter(
+    (address) => !testAddresses.has(address),
+  );
+  return [...new Set(addresses)];
+}
+
 export enum InstitutionalWhitelistStatus {
   NoWallet = 'no-wallet',
   NotWhitelisted = 'not-whitelisted',
