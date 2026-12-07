@@ -38,8 +38,8 @@ export const getMarketRewardsAPRs = (
   rewards: RewardsState,
   totalBaseSupplyInDollars: bigint,
   totalBaseBorrowInDollars: bigint,
-  // The value supplied by whitelisted addresses, for an institutional market.
-  // Undefined when it could not be read.
+  // The value supplied by whitelisted addresses, in dollars at PRICE_PRECISION. Only an
+  // institutional market uses it. Undefined for any other market, and when it could not be read.
   whitelistedBaseSupplyInDollars?: bigint
 ): MarketRewardsAPRs => {
   if (market?.rewardsOverwrite) {

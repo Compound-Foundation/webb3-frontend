@@ -28,8 +28,9 @@ type WhitelistedSupplyQueryArgs = [
 
 const QUERY = Sleuth.querySol<WhitelistedSupplyResponse, WhitelistedSupplyQueryArgs>(WhitelistedSupplyQuery);
 
-// How long a read may take before the app gives up on it. The boosted rate is one figure among the
-// market data, so a slow read must not hold the rest back for the two minutes ethers allows.
+// How long a read may take before the app gives up on it. Each caller waits for the read before it
+// publishes its market data, so a slow read must not hold that data back for the two minutes ethers
+// allows a request.
 export const WHITELISTED_SUPPLY_READ_TIMEOUT_MS = 5_000;
 
 function rejectAfter(milliseconds: number): { deadline: Promise<never>; cancel: () => void } {
@@ -46,8 +47,10 @@ function rejectAfter(milliseconds: number): { deadline: Promise<never>; cancel: 
  *
  * The read never rejects and settles within WHITELISTED_SUPPLY_READ_TIMEOUT_MS.
  * A failure or a late answer is logged and returns undefined, and the caller
- * then computes the boosted rate from the market's total supply.
- * @returns undefined for a market that is not institutional, or when the read fails
+ * then computes the boosted rate from the market's total supply. The test
+ * accounts on the whitelist are not counted.
+ * @returns undefined for a market that is not institutional, or when the read
+ * fails or does not answer in time
  */
 export async function queryWhitelistedSupply(
   providerConnection: string | ConnectionInfo,
@@ -84,8 +87,9 @@ export async function queryWhitelistedSupply(
 }
 
 /**
- * The dollar value of a market's whitelisted supply, converted the way the
- * callers convert the market's total supply.
+ * The dollar value of a market's whitelisted supply, priced on its own. It
+ * does not depend on the caller's total supply figure, which on the markets
+ * list comes from the API and can be older than the read.
  * @param whitelistedSupply the result of queryWhitelistedSupply
  * @param baseAssetPriceUsd the base asset's dollar price, at PRICE_PRECISION
  * @returns the whitelisted supplied value at PRICE_PRECISION, or undefined when there is no read to use

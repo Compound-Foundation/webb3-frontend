@@ -57,7 +57,8 @@ type MarketSummaryResponse = {
 };
 
 const getState = async (rewardsState: RewardsState, includeTestnets = false,): Promise<MarketOverviewState> => {
-  // Started before the API requests so that it runs alongside them. The reads never reject.
+  // Started before the API requests so that it runs alongside them. The reads never reject, and
+  // each gives up after WHITELISTED_SUPPLY_READ_TIMEOUT_MS.
   const whitelistedSuppliesRead = queryWhitelistedSupplies();
 
   const latestMarketSummariesResponse = await fetch(getLatestMarketSummaryEndpoint(includeTestnets));
@@ -112,8 +113,8 @@ const getState = async (rewardsState: RewardsState, includeTestnets = false,): P
 /**
  * Reads the whitelisted supply of every institutional market, one RPC call a market, on the
  * market's own chain.
- * @returns the whitelisted supply by lowercased market address; a market whose read failed has no
- * usable entry
+ * @returns the whitelisted supply by lowercased market address; undefined for a market whose read
+ * failed
  */
 const queryWhitelistedSupplies = async (): Promise<Map<string, WhitelistedSupply | undefined>> => {
   const institutionalMarkets = getMarkets(true).filter((market) => market.institutional);

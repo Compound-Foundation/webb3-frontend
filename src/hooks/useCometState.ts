@@ -80,7 +80,7 @@ export function useCometState(
       ) {
         let newState: CometState;
         // Read alongside the market so that the boosted rate arrives with the rest of the state.
-        // The read never rejects.
+        // The read never rejects, and gives up after WHITELISTED_SUPPLY_READ_TIMEOUT_MS.
         const whitelistedSupplyRead = queryWhitelistedSupply(web3.read.provider.connection, marketStateData);
         if (account) {
           const [cometResponse, whitelistedSupply] = await Promise.all([

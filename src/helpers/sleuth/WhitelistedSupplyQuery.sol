@@ -7,7 +7,8 @@ interface CometSupply {
   function baseScale() external view returns (uint256);
 }
 
-// Sums the base supply balances of a list of accounts in one call. Kept apart from CometQuery so
+// Sums the base supply balances of a list of accounts in one call. The app uses it to find how much
+// of an institutional market's supply the whitelisted addresses hold. Kept apart from CometQuery so
 // that the bytecode sent with each call stays small.
 contract WhitelistedSupplyQuery {
   /**

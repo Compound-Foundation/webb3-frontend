@@ -87,7 +87,8 @@ const getState = async (rawProvider: JsonRpcProvider, market: MarketData | Marke
 
   const provider = new StaticJsonRpcProvider(rawProvider.connection);
   const ethcallProvider = new Provider(provider, market.chainInformation.chainId);
-  // Started here so that it runs alongside the reads below. The read never rejects.
+  // Started here so that it runs alongside the reads below. The read never rejects, and gives up
+  // after WHITELISTED_SUPPLY_READ_TIMEOUT_MS.
   const whitelistedSupplyRead = queryWhitelistedSupply(rawProvider.connection, market);
 
   const cometContract = new Contract(market.marketAddress, Comet);

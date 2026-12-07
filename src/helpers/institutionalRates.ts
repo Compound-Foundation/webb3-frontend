@@ -11,9 +11,14 @@ import { FACTOR_PRECISION, PRICE_PRECISION } from '@helpers/numbers';
 //
 // and falls continuously as whitelisted supply grows, with no lower bound. No
 // boosted rate is shown until whitelisted supply reaches the minimum below.
+// Supply from addresses that are not whitelisted earns no rewards and does not
+// change the rate.
 //
 // At 2,000 USDC a day: $500k -> 146%, $1M -> 73%, $10M -> 7.3%, $20M -> 3.65%.
 // To adjust the program, edit the constants below. Dollar amounts are whole dollars.
+//
+// Whitelisted supply is read from the chain (institutionalWhitelistedSupply.ts).
+// When that read fails, getMarketRewardsAPRs passes the market's total supply here.
 const REWARDS_DOLLARS_PER_DAY = 2_000;
 const MINIMUM_WHITELISTED_SUPPLY_DOLLARS = 500_000;
 const DAYS_PER_YEAR = 365;
@@ -32,7 +37,8 @@ const DOLLAR_SCALE = 10n ** BigInt(PRICE_PRECISION);
 
 /**
  * The USDC-terms reward supply rate the program pays whitelisted suppliers.
- * @param whitelistedSuppliedUsd the value supplied by whitelisted addresses in dollars, at PRICE_PRECISION
+ * @param whitelistedSuppliedUsd the value supplied by whitelisted addresses in dollars, at
+ * PRICE_PRECISION; the market's total supplied value when whitelisted supply could not be read
  * @returns the reward supply rate, at FACTOR_PRECISION
  */
 export function institutionalSupplyRewardRate(whitelistedSuppliedUsd: bigint): bigint {

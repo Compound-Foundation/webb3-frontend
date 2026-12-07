@@ -1,6 +1,7 @@
 // Manually maintained allowlist of addresses eligible for the institutional
 // market's boosted supply rate. To whitelist an address, add it to the array
-// below (checksummed or not — comparison is case-insensitive).
+// below (checksummed or not — comparison is case-insensitive). The combined
+// supply of these addresses, test accounts aside, sets the boosted rate.
 const WHITELISTED_ADDRESSES: string[] = [
   '0xB819706e897eaCf235CdB5048962bD65873202C4', // test account
   '0x3e323C347D4bdd129741fE202b4038EE460BEb50', // test account
@@ -35,7 +36,8 @@ const WHITELISTED_ADDRESSES: string[] = [
 ];
 
 // Whitelisted addresses that exist for testing only. They see the whitelisted
-// experience, but their balances are left out of the boosted rate.
+// experience, but their balances are left out of the whitelisted supply that
+// the boosted rate is computed from. Each must also be in WHITELISTED_ADDRESSES.
 const TEST_ADDRESSES: string[] = [
   '0xB819706e897eaCf235CdB5048962bD65873202C4',
   '0x3e323C347D4bdd129741fE202b4038EE460BEb50',
