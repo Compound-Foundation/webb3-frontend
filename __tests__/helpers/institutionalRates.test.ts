@@ -1,4 +1,4 @@
-import { institutionalSupplyRewardRate } from '@helpers/institutionalRates';
+import { INSTITUTIONAL_BOOST_END_DATE_LABEL, institutionalSupplyRewardRate } from '@helpers/institutionalRates';
 import { getMarkets } from '@helpers/markets';
 import { FACTOR_PRECISION, PRICE_PRECISION } from '@helpers/numbers';
 
@@ -38,5 +38,11 @@ describe('institutionalSupplyRewardRate', () => {
   test('has no lower bound as whitelisted supply grows', () => {
     expect(institutionalSupplyRewardRate(dollars(40_000_000))).toEqual(rate(0.01825));
     expect(institutionalSupplyRewardRate(dollars(100_000_000))).toEqual(rate(0.0073));
+  });
+});
+
+describe('INSTITUTIONAL_BOOST_END_DATE_LABEL', () => {
+  test('shows the end of the second season of USDC rewards', () => {
+    expect(INSTITUTIONAL_BOOST_END_DATE_LABEL).toBe('March 9, 2027');
   });
 });

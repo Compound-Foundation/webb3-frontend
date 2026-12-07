@@ -25,7 +25,7 @@ const DAYS_PER_YEAR = 365;
 
 // The date through which the boosted yield program applies, shown on the
 // whitelisted card. Update when the program is extended.
-export const INSTITUTIONAL_BOOST_END_DATE = new Date(2026, 11, 8); // December 8, 2026
+export const INSTITUTIONAL_BOOST_END_DATE = new Date(2027, 2, 9); // March 9, 2027
 // Display form of the end date, formatted once at module load
 export const INSTITUTIONAL_BOOST_END_DATE_LABEL = INSTITUTIONAL_BOOST_END_DATE.toLocaleDateString('en-US', {
   month: 'long',
