@@ -8,7 +8,7 @@ import { convertApiResponse } from '@helpers/functions';
 import {
   queryWhitelistedSupply,
   WhitelistedSupply,
-  whitelistedSuppliedUsd,
+  whitelistedSuppliedTokens,
 } from '@helpers/institutionalWhitelistedSupply';
 import { filterLegacyCollateralSymbols } from '@helpers/legacyCollateral';
 import { getMarket, getMarketDescriptors, getMarkets } from '@helpers/markets';
@@ -197,7 +197,7 @@ export const sanitizeMarketSummary = (
         marketRewards,
         totalSupplyValueInDollars,
         totalBorrowValueInDollars,
-        whitelistedSuppliedUsd(whitelistedSupply, usdPrice)
+        whitelistedSuppliedTokens(whitelistedSupply)
       );
     })()),
     isRewardsLoading: !!market?.rewardsOverwrite && marketRewards?.[0] === StateType.Loading,

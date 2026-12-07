@@ -11,7 +11,7 @@ import { getIsDeprecatedwUSDMMarket } from '@helpers/deprecatedMarkets';
 import {
   queryWhitelistedSupply,
   WhitelistedSupply,
-  whitelistedSuppliedUsd,
+  whitelistedSuppliedTokens,
 } from '@helpers/institutionalWhitelistedSupply';
 import { aprAt, RateModel } from '@helpers/interestRates';
 import { shouldKeepCollateralAsset } from '@helpers/legacyCollateral';
@@ -330,7 +330,7 @@ const formatCometStateHydrated = (
       rewards,
       totalBaseSupplyInDollars,
       totalBaseBorrowInDollars,
-      whitelistedSuppliedUsd(whitelistedSupply, baseAssetDollarPrice.toBigInt())
+      whitelistedSuppliedTokens(whitelistedSupply)
     ),
     isRewardsLoading: rewards[0] === StateType.Loading
   };
@@ -446,7 +446,7 @@ const formatCometStateNoWallet = (
       rewards,
       totalBaseSupplyInDollars,
       totalBaseBorrowInDollars,
-      whitelistedSuppliedUsd(whitelistedSupply, baseAssetDollarPrice.toBigInt())
+      whitelistedSuppliedTokens(whitelistedSupply)
     ),
     isRewardsLoading: rewards[0] === StateType.Loading
   };

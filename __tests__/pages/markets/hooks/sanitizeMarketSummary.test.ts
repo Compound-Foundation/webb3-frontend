@@ -9,7 +9,8 @@ const makeResponse = (
   chainId: number,
   cometAddress: string,
   collateralAssetSymbols: string[] | null,
-  totalSupplyValue = '0'
+  totalSupplyValue = '0',
+  baseUsdPrice = '1'
 ) => ({
   chainId,
   comet: { address: cometAddress },
@@ -21,7 +22,7 @@ const makeResponse = (
   utilization: '0',
   timestamp: 0,
   date: '2026-06-22',
-  baseUsdPrice: '1',
+  baseUsdPrice,
   collateralAssetSymbols,
 });
 
@@ -79,6 +80,22 @@ describe('sanitizeMarketSummary', () => {
       });
       // 730,000 / 600,000
       expect(result.supplyRewardsAPR).toEqual((730_000n * 10n ** 18n) / 600_000n);
+    });
+
+    test('does not apply a dollar price, so the rate matches the pages that read the price feed', () => {
+      // 510,000 USDC is over the 500,000 USDC minimum whatever USDC trades at
+      const offPegResponse = makeResponse(
+        institutionalMarket.chainInformation.chainId,
+        institutionalMarket.marketAddress,
+        [],
+        '10000000',
+        '0.95'
+      ) as any;
+      const result = sanitizeMarketSummary(offPegResponse, [StateType.Loading], {
+        whitelistedSupply: 510_000_000_000n,
+        baseScale: 1_000_000n,
+      });
+      expect(result.supplyRewardsAPR).toEqual((730_000n * 10n ** 18n) / 510_000n);
     });
 
     test('falls back to the total supplied value without a whitelisted supply read', () => {

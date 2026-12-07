@@ -11,7 +11,7 @@ import Comet from '@helpers/abis/Comet';
 import ERC20 from '@helpers/abis/ERC20';
 import { adjustCollateralPrice, getBaseAssetPriceFeed } from '@helpers/baseAssetPrice';
 import { getHardcodedFeedPrice, getRemappedPriceFeed } from '@helpers/deprecatedMarkets';
-import { queryWhitelistedSupply, whitelistedSuppliedUsd } from '@helpers/institutionalWhitelistedSupply';
+import { queryWhitelistedSupply, whitelistedSuppliedTokens } from '@helpers/institutionalWhitelistedSupply';
 import { aprAt, RateModel } from '@helpers/interestRates';
 import { isV2Market } from '@helpers/markets';
 import { getMockMarketState } from '@helpers/mocks';
@@ -274,7 +274,7 @@ const getState = async (rawProvider: JsonRpcProvider, market: MarketData | Marke
       rewardsState,
       totalSupplyValueInDollars,
       totalBorrowValueInDollars,
-      whitelistedSuppliedUsd(await whitelistedSupplyRead, baseAssetWithState.baseAssetPriceInDollars)
+      whitelistedSuppliedTokens(await whitelistedSupplyRead)
     ),
     isRewardsLoading: rewardsState[0] === StateType.Loading,
   };

@@ -14,13 +14,18 @@ import { FACTOR_PRECISION, PRICE_PRECISION } from '@helpers/numbers';
 // Supply from addresses that are not whitelisted earns no rewards and does not
 // change the rate.
 //
-// At 2,000 USDC a day: $500k -> 146%, $1M -> 73%, $10M -> 7.3%, $20M -> 3.65%.
-// To adjust the program, edit the constants below. Dollar amounts are whole dollars.
+// Rewards, whitelisted supply and the minimum are all amounts of the base asset,
+// so the rate does not depend on the base asset's dollar price, and every page
+// shows the same rate from the same balance.
+//
+// At 2,000 USDC a day: 500k USDC -> 146%, 1M -> 73%, 10M -> 7.3%, 20M -> 3.65%.
+// To adjust the program, edit the constants below. Amounts are whole base tokens.
 //
 // Whitelisted supply is read from the chain (institutionalWhitelistedSupply.ts).
-// When that read fails, getMarketRewardsAPRs passes the market's total supply here.
-const REWARDS_DOLLARS_PER_DAY = 2_000;
-const MINIMUM_WHITELISTED_SUPPLY_DOLLARS = 500_000;
+// When that read fails, getMarketRewardsAPRs passes the market's total supplied
+// value in dollars here, which for a stablecoin is close to its token amount.
+const REWARDS_PER_DAY = 2_000;
+const MINIMUM_WHITELISTED_SUPPLY = 500_000;
 const DAYS_PER_YEAR = 365;
 
 // The date through which the boosted yield program applies, shown on the
@@ -33,18 +38,19 @@ export const INSTITUTIONAL_BOOST_END_DATE_LABEL = INSTITUTIONAL_BOOST_END_DATE.t
   year: 'numeric',
 });
 
-const DOLLAR_SCALE = 10n ** BigInt(PRICE_PRECISION);
+const TOKEN_SCALE = 10n ** BigInt(PRICE_PRECISION);
 
 /**
  * The USDC-terms reward supply rate the program pays whitelisted suppliers.
- * @param whitelistedSuppliedUsd the value supplied by whitelisted addresses in dollars, at
- * PRICE_PRECISION; the market's total supplied value when whitelisted supply could not be read
+ * @param whitelistedSupplied the base asset amount supplied by whitelisted addresses, in whole
+ * tokens at PRICE_PRECISION; the market's total supplied value in dollars at PRICE_PRECISION when
+ * whitelisted supply could not be read
  * @returns the reward supply rate, at FACTOR_PRECISION
  */
-export function institutionalSupplyRewardRate(whitelistedSuppliedUsd: bigint): bigint {
-  if (whitelistedSuppliedUsd < BigInt(MINIMUM_WHITELISTED_SUPPLY_DOLLARS) * DOLLAR_SCALE) {
+export function institutionalSupplyRewardRate(whitelistedSupplied: bigint): bigint {
+  if (whitelistedSupplied < BigInt(MINIMUM_WHITELISTED_SUPPLY) * TOKEN_SCALE) {
     return 0n;
   }
-  const rewardsUsdPerYear = BigInt(REWARDS_DOLLARS_PER_DAY * DAYS_PER_YEAR) * DOLLAR_SCALE;
-  return (rewardsUsdPerYear * 10n ** BigInt(FACTOR_PRECISION)) / whitelistedSuppliedUsd;
+  const rewardsPerYear = BigInt(REWARDS_PER_DAY * DAYS_PER_YEAR) * TOKEN_SCALE;
+  return (rewardsPerYear * 10n ** BigInt(FACTOR_PRECISION)) / whitelistedSupplied;
 }

@@ -8,7 +8,7 @@ import {
 import {
   queryWhitelistedSupply,
   WHITELISTED_SUPPLY_READ_TIMEOUT_MS,
-  whitelistedSuppliedUsd,
+  whitelistedSuppliedTokens,
 } from '@helpers/institutionalWhitelistedSupply';
 import { getMarkets } from '@helpers/markets';
 
@@ -109,26 +109,36 @@ describe('queryWhitelistedSupply', () => {
       jest.useRealTimers();
     }
   });
+
+  test('treats a base scale of zero as a failed read', async () => {
+    mockSleuthFetch.mockResolvedValueOnce({
+      whitelistedSupply: BigNumber.from(4_000_000),
+      baseScale: BigNumber.from(0),
+    });
+
+    const result = await queryWhitelistedSupply('http://localhost:8545', institutionalMarket);
+
+    expect(result).toBeUndefined();
+    expect(consoleError).toHaveBeenCalledTimes(1);
+  });
 });
 
-describe('whitelistedSuppliedUsd', () => {
-  const usdcScale = 10n ** 6n;
-  const oneDollar = 10n ** 8n;
+describe('whitelistedSuppliedTokens', () => {
+  const tokens = (amount: bigint) => amount * 10n ** 8n;
 
-  test('prices the whitelisted supply in dollars at PRICE_PRECISION', () => {
-    expect(whitelistedSuppliedUsd({ whitelistedSupply: 4_000_000n * usdcScale, baseScale: usdcScale }, oneDollar)).toBe(
-      4_000_000n * 10n ** 8n,
+  test('gives the whitelisted supply in whole tokens at PRICE_PRECISION', () => {
+    const usdcScale = 10n ** 6n;
+    expect(whitelistedSuppliedTokens({ whitelistedSupply: 4_000_000n * usdcScale, baseScale: usdcScale })).toBe(
+      tokens(4_000_000n),
     );
   });
 
-  test('uses the price and the base scale it is given', () => {
+  test('uses the base scale it is given', () => {
     const wethScale = 10n ** 18n;
-    expect(
-      whitelistedSuppliedUsd({ whitelistedSupply: 2n * wethScale, baseScale: wethScale }, 1_500n * oneDollar),
-    ).toBe(3_000n * 10n ** 8n);
+    expect(whitelistedSuppliedTokens({ whitelistedSupply: 2n * wethScale, baseScale: wethScale })).toBe(tokens(2n));
   });
 
   test('is undefined without a read, so that the caller falls back to total supply', () => {
-    expect(whitelistedSuppliedUsd(undefined, oneDollar)).toBeUndefined();
+    expect(whitelistedSuppliedTokens(undefined)).toBeUndefined();
   });
 });

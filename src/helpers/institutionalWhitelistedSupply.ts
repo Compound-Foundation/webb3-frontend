@@ -3,6 +3,7 @@ import { BigNumber } from 'ethers';
 import { ConnectionInfo } from 'ethers/lib/utils';
 
 import { rewardEarningWhitelistedAddresses } from '@helpers/institutionalWhitelist';
+import { PRICE_PRECISION } from '@helpers/numbers';
 import WhitelistedSupplyQuery from '@helpers/sleuth/out/WhitelistedSupplyQuery.sol/WhitelistedSupplyQuery.json';
 import { Sleuth } from '@helpers/sleuth/sleuth';
 import { getSleuthOptions } from '@helpers/sleuth/sleuthOptions';
@@ -50,7 +51,7 @@ function rejectAfter(milliseconds: number): { deadline: Promise<never>; cancel: 
  * then computes the boosted rate from the market's total supply. The test
  * accounts on the whitelist are not counted.
  * @returns undefined for a market that is not institutional, or when the read
- * fails or does not answer in time
+ * fails, does not answer in time or returns a base scale of zero
  */
 export async function queryWhitelistedSupply(
   providerConnection: string | ConnectionInfo,
@@ -71,10 +72,12 @@ export async function queryWhitelistedSupply(
       ]),
       deadline,
     ]);
-    return {
-      whitelistedSupply: response.whitelistedSupply.toBigInt(),
-      baseScale: response.baseScale.toBigInt(),
-    };
+    const baseScale = response.baseScale.toBigInt();
+    // The caller divides by the scale. Zero is no real market's scale, so it is a failed read.
+    if (baseScale <= 0n) {
+      throw new Error(`Invalid base scale ${baseScale}`);
+    }
+    return { whitelistedSupply: response.whitelistedSupply.toBigInt(), baseScale };
   } catch (error) {
     console.error(
       `Failed to read the whitelisted supply of ${market.marketAddress}; the boosted rate falls back to total supply`,
@@ -87,19 +90,16 @@ export async function queryWhitelistedSupply(
 }
 
 /**
- * The dollar value of a market's whitelisted supply, priced on its own. It
- * does not depend on the caller's total supply figure, which on the markets
- * list comes from the API and can be older than the read.
+ * A market's whitelisted supply as an amount of the base asset, in the form
+ * institutionalSupplyRewardRate takes. No price is applied: the rewards are
+ * paid in the base asset, so the rate is a ratio of two base asset amounts.
  * @param whitelistedSupply the result of queryWhitelistedSupply
- * @param baseAssetPriceUsd the base asset's dollar price, at PRICE_PRECISION
- * @returns the whitelisted supplied value at PRICE_PRECISION, or undefined when there is no read to use
+ * @returns the whitelisted supply in whole base tokens at PRICE_PRECISION, or undefined when there
+ * is no read to use
  */
-export function whitelistedSuppliedUsd(
-  whitelistedSupply: WhitelistedSupply | undefined,
-  baseAssetPriceUsd: bigint,
-): bigint | undefined {
+export function whitelistedSuppliedTokens(whitelistedSupply: WhitelistedSupply | undefined): bigint | undefined {
   if (whitelistedSupply === undefined) {
     return undefined;
   }
-  return (whitelistedSupply.whitelistedSupply * baseAssetPriceUsd) / whitelistedSupply.baseScale;
+  return (whitelistedSupply.whitelistedSupply * 10n ** BigInt(PRICE_PRECISION)) / whitelistedSupply.baseScale;
 }

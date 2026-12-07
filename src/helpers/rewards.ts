@@ -38,9 +38,10 @@ export const getMarketRewardsAPRs = (
   rewards: RewardsState,
   totalBaseSupplyInDollars: bigint,
   totalBaseBorrowInDollars: bigint,
-  // The value supplied by whitelisted addresses, in dollars at PRICE_PRECISION. Only an
-  // institutional market uses it. Undefined for any other market, and when it could not be read.
-  whitelistedBaseSupplyInDollars?: bigint
+  // The base asset amount supplied by whitelisted addresses, in whole tokens at PRICE_PRECISION.
+  // Only an institutional market uses it. Undefined for any other market, and when it could not
+  // be read.
+  whitelistedBaseSupply?: bigint
 ): MarketRewardsAPRs => {
   if (market?.rewardsOverwrite) {
     const rewardState = rewards[1]
@@ -65,10 +66,10 @@ export const getMarketRewardsAPRs = (
   if (market?.institutional) {
     return {
       borrowRewardsAPR: 0n,
-      // Without a whitelisted supply figure the rate uses total supply, so that some boost still
-      // shows. Total supply is at least as large, so this rate is lower or equal, except while
+      // Without a whitelisted supply figure the rate uses total supply, in dollars, so that some
+      // boost still shows. Total supply is at least as large, so this rate is lower or equal, except while
       // whitelisted supply is under the minimum: there the true rate is zero and this one may not be
-      supplyRewardsAPR: institutionalSupplyRewardRate(whitelistedBaseSupplyInDollars ?? totalBaseSupplyInDollars),
+      supplyRewardsAPR: institutionalSupplyRewardRate(whitelistedBaseSupply ?? totalBaseSupplyInDollars),
       isInstitutional: true,
     };
   }
