@@ -2,6 +2,8 @@ import { getMarkets } from '@helpers/markets';
 import { sanitizeMarketSummary } from '@pages/markets/hooks/useMarketsOverviewState';
 import { StateType } from '@types';
 
+type MarketSummaryInput = Parameters<typeof sanitizeMarketSummary>[0];
+
 // Ethereum Mainnet USDC comet (from deployments/mainnet/usdc/roots.json)
 const MAINNET_USDC_COMET = '0xc3d688B66703497DAA19211EEdff47f25384cdc3';
 
@@ -51,12 +53,17 @@ describe('sanitizeMarketSummary', () => {
     if (institutionalMarket === undefined) {
       throw new Error('Expected an institutional market to be configured');
     }
-    const response = makeResponse(
-      institutionalMarket.chainInformation.chainId,
-      institutionalMarket.marketAddress,
-      [],
-      '10000000'
-    ) as any;
+    const institutionalResponse = (totalSupplyValue: string, baseUsdPrice = '1'): MarketSummaryInput => ({
+      ...makeResponse(
+        institutionalMarket.chainInformation.chainId,
+        institutionalMarket.marketAddress,
+        [],
+        totalSupplyValue,
+        baseUsdPrice
+      ),
+      collateralAssetSymbols: [],
+    });
+    const response = institutionalResponse('10000000');
 
     test('uses the whitelisted supply, not the total supplied value from the API', () => {
       // $4M of USDC is whitelisted: 2,000 a day over $4M is 18.25%
@@ -68,12 +75,7 @@ describe('sanitizeMarketSummary', () => {
     });
 
     test('shows the rate once whitelisted supply reaches the minimum, while the API total is still under it', () => {
-      const staleResponse = makeResponse(
-        institutionalMarket.chainInformation.chainId,
-        institutionalMarket.marketAddress,
-        [],
-        '400000'
-      ) as any;
+      const staleResponse = institutionalResponse('400000');
       const result = sanitizeMarketSummary(staleResponse, [StateType.Loading], {
         whitelistedSupply: 600_000_000_000n,
         baseScale: 1_000_000n,
@@ -84,13 +86,7 @@ describe('sanitizeMarketSummary', () => {
 
     test('does not apply a dollar price, so the rate matches the pages that read the price feed', () => {
       // 510,000 USDC is over the 500,000 USDC minimum whatever USDC trades at
-      const offPegResponse = makeResponse(
-        institutionalMarket.chainInformation.chainId,
-        institutionalMarket.marketAddress,
-        [],
-        '10000000',
-        '0.95'
-      ) as any;
+      const offPegResponse = institutionalResponse('10000000', '0.95');
       const result = sanitizeMarketSummary(offPegResponse, [StateType.Loading], {
         whitelistedSupply: 510_000_000_000n,
         baseScale: 1_000_000n,
