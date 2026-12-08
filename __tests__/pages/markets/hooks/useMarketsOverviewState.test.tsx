@@ -5,9 +5,22 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { ReactNode } from 'react';
 
 import RewardsStateContext from '@contexts/RewardsStateContext';
+import { queryWhitelistedSupply } from '@helpers/institutionalWhitelistedSupply';
 import { MARKETS } from "@helpers/markets";
+import { getLatestMarketSummaryEndpoint } from '@helpers/urls';
 import { useMarketsOverviewState } from '@pages/markets/hooks/useMarketsOverviewState';
 import { StateType } from '@types';
+
+import { rest, server } from '../../../../handlers/server';
+
+// The hook reads each institutional market's whitelisted supply over RPC. The tests answer for it,
+// so that no request leaves the test.
+jest.mock('@helpers/institutionalWhitelistedSupply', () => ({
+  ...jest.requireActual('@helpers/institutionalWhitelistedSupply'),
+  queryWhitelistedSupply: jest.fn(),
+}));
+
+const mockQueryWhitelistedSupply = queryWhitelistedSupply as jest.Mock;
 
 const Provider = ({ children }: { children: ReactNode }) => {
   const queryClient = new QueryClient();
@@ -26,6 +39,11 @@ describe('useMarketsOverview', () => {
     for (const a of MARKETS) {
       delete a.rewardsOverwrite;
     }
+  });
+
+  beforeEach(() => {
+    mockQueryWhitelistedSupply.mockReset();
+    mockQueryWhitelistedSupply.mockResolvedValue(undefined);
   });
   
   test('should return loading state', () => {
@@ -355,6 +373,49 @@ describe('useMarketsOverview', () => {
     );
   });
   
+  test('publishes the boosted rate computed from the whitelisted supply it read', async () => {
+    const institutionalMarket = MARKETS.find((market) => market.institutional);
+    if (institutionalMarket === undefined) {
+      throw new Error('Expected an institutional market to be configured');
+    }
+    // $4M of USDC is whitelisted: 2,000 a day over 4M is 18.25%
+    mockQueryWhitelistedSupply.mockResolvedValue({ whitelistedSupply: 4_000_000_000_000n, baseScale: 1_000_000n });
+    server.use(
+      rest.get(getLatestMarketSummaryEndpoint(), (_req, res, ctx) =>
+        res(
+          ctx.status(200),
+          ctx.json([
+            {
+              chain_id: institutionalMarket.chainInformation.chainId,
+              comet: { address: institutionalMarket.marketAddress },
+              borrow_apr: '0.03',
+              supply_apr: '0.02',
+              total_borrow_value: '5000000',
+              total_supply_value: '10000000',
+              total_collateral_value: '12000000',
+              utilization: '500000000000000000',
+              base_usd_price: '1',
+              collateral_asset_symbols: [],
+              timestamp: 1694099357,
+              date: '2023-09-07',
+            },
+          ])
+        )
+      )
+    );
+
+    const { result } = renderHook(() => useMarketsOverviewState(), { wrapper: Provider });
+
+    await waitFor(() => expect(result.current[0]).toBe(StateType.Hydrated));
+
+    const [, state] = result.current;
+    expect(state?.latestMarketSummaries[0].supplyRewardsAPR).toEqual(1825n * 10n ** 14n);
+    expect(mockQueryWhitelistedSupply).toHaveBeenCalledWith(
+      institutionalMarket.chainInformation.url,
+      institutionalMarket
+    );
+  });
+
   afterAll(() => {
     MARKETS.splice(0, MARKETS.length, ...initialMarkets);
   });
