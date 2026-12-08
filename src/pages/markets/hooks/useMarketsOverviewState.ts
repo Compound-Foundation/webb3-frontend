@@ -5,8 +5,13 @@ import { useContext } from 'react';
 import RewardsStateContext from '@contexts/RewardsStateContext';
 import { isNonStablecoinMarket } from '@helpers/baseAssetPrice';
 import { convertApiResponse } from '@helpers/functions';
+import {
+  queryWhitelistedSupply,
+  WhitelistedSupply,
+  whitelistedSuppliedTokens,
+} from '@helpers/institutionalWhitelistedSupply';
 import { filterLegacyCollateralSymbols } from '@helpers/legacyCollateral';
-import { getMarket, getMarketDescriptors } from '@helpers/markets';
+import { getMarket, getMarketDescriptors, getMarkets } from '@helpers/markets';
 import { BASE_FACTOR, FACTOR_PRECISION, PRICE_PRECISION } from '@helpers/numbers';
 import { getMarketRewardsAPRs } from '@helpers/rewards';
 import { getHistoricalMarketSummaryEndpoint, getLatestMarketSummaryEndpoint } from '@helpers/urls';
@@ -52,18 +57,29 @@ type MarketSummaryResponse = {
 };
 
 const getState = async (rewardsState: RewardsState, includeTestnets = false,): Promise<MarketOverviewState> => {
+  // Started before the API requests so that it runs alongside them. The reads never reject, and
+  // each gives up after WHITELISTED_SUPPLY_READ_TIMEOUT_MS.
+  const whitelistedSuppliesRead = queryWhitelistedSupplies();
+
   const latestMarketSummariesResponse = await fetch(getLatestMarketSummaryEndpoint(includeTestnets));
   const latestMarketSummaries = await latestMarketSummariesResponse.json();
 
-  const sanitizedLatestMarketSummaries: MarketSummary[] = latestMarketSummaries
-    .map(convertApiResponse)
-    .map((marketSummary: MarketSummaryResponse) => sanitizeMarketSummary(marketSummary, rewardsState));
+  const convertedLatestMarketSummaries: MarketSummaryResponse[] = latestMarketSummaries.map(convertApiResponse);
 
   const historicalMarketSummariesResponse = await fetch(getHistoricalMarketSummaryEndpoint(includeTestnets));
   const historicalMarketSummaries = await historicalMarketSummariesResponse.json();
   const sanitizedHistoricalMarketSummaries: MarketSummary[] = historicalMarketSummaries
     .map(convertApiResponse)
     .map((marketSummary: MarketSummaryResponse) => sanitizeMarketSummary(marketSummary));
+
+  const whitelistedSupplies = await whitelistedSuppliesRead;
+  const sanitizedLatestMarketSummaries: MarketSummary[] = convertedLatestMarketSummaries.map((marketSummary) =>
+    sanitizeMarketSummary(
+      marketSummary,
+      rewardsState,
+      whitelistedSupplies.get(marketSummary.comet.address.toLowerCase())
+    )
+  );
 
   // Aggregate historical summaries by date
   const aggregatedHistoricalSummaries = sanitizedHistoricalMarketSummaries.reduce<AggregatedHistoricalSummary[]>(
@@ -95,6 +111,22 @@ const getState = async (rewardsState: RewardsState, includeTestnets = false,): P
 };
 
 /**
+ * Reads the whitelisted supply of every institutional market, one RPC call a market, on the
+ * market's own chain.
+ * @returns the whitelisted supply by lowercased market address; undefined for a market whose read
+ * failed
+ */
+const queryWhitelistedSupplies = async (): Promise<Map<string, WhitelistedSupply | undefined>> => {
+  const institutionalMarkets = getMarkets(true).filter((market) => market.institutional);
+  const whitelistedSupplies = await Promise.all(
+    institutionalMarkets.map((market) => queryWhitelistedSupply(market.chainInformation.url, market))
+  );
+  return new Map(
+    institutionalMarkets.map((market, index) => [market.marketAddress.toLowerCase(), whitelistedSupplies[index]])
+  );
+};
+
+/**
  * Sanitize the values we get back from the API to a form that is more consistent
  * with the rest of the app.
  * 1. Convert all numbers to BigInts (except timestamp)
@@ -102,11 +134,13 @@ const getState = async (rewardsState: RewardsState, includeTestnets = false,): P
  *
  * @param marketSummary
  * @param marketRewards
+ * @param whitelistedSupply the market's whitelisted supply, for an institutional market
  * @returns
  */
 export const sanitizeMarketSummary = (
   marketSummary: MarketSummaryResponse,
-  marketRewards?: RewardsState
+  marketRewards?: RewardsState,
+  whitelistedSupply?: WhitelistedSupply
 ): MarketSummary => {
   const baseUsdPrice = BigInt(Math.floor(Number(marketSummary.baseUsdPrice) * 10 ** PRICE_PRECISION));
   const borrowAPR = BigInt(Math.floor(Number(marketSummary.borrowApr) * 10 ** FACTOR_PRECISION));
@@ -162,7 +196,8 @@ export const sanitizeMarketSummary = (
         market,
         marketRewards,
         totalSupplyValueInDollars,
-        totalBorrowValueInDollars
+        totalBorrowValueInDollars,
+        whitelistedSuppliedTokens(whitelistedSupply)
       );
     })()),
     isRewardsLoading: !!market?.rewardsOverwrite && marketRewards?.[0] === StateType.Loading,

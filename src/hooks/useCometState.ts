@@ -8,12 +8,18 @@ import { getAssetDisplayName, getAssetDisplaySymbol } from '@helpers/assets';
 import { adjustCollateralPrice, getBaseAssetDollarPrice, getBaseAssetPriceFeed } from '@helpers/baseAssetPrice';
 import { recordCometStateSource } from '@helpers/cometStateSource';
 import { getIsDeprecatedwUSDMMarket } from '@helpers/deprecatedMarkets';
+import {
+  queryWhitelistedSupply,
+  WhitelistedSupply,
+  whitelistedSuppliedTokens,
+} from '@helpers/institutionalWhitelistedSupply';
 import { aprAt, RateModel } from '@helpers/interestRates';
 import { shouldKeepCollateralAsset } from '@helpers/legacyCollateral';
 import { getCapacity, getCollateralValue, MAX_UINT256, REFRESH_INTERVAL } from '@helpers/numbers';
 import { getMarketRewardsAPRs } from '@helpers/rewards';
 import CometQuery from '@helpers/sleuth/out/CometQuery.sol/CometQuery.json';
 import { Sleuth } from '@helpers/sleuth/sleuth';
+import { getSleuthOptions } from '@helpers/sleuth/sleuthOptions';
 import {
   CometStateResponse,
   CometWithAccountStateQuery,
@@ -38,7 +44,7 @@ import {
 } from '@types';
 
 
-import { getSleuthOptions, queryCometData, sanitizeCollateralAssetName } from './useSelectedMarket';
+import { queryCometData, sanitizeCollateralAssetName } from './useSelectedMarket';
 
 export function useCometState(
   web3: Web3,
@@ -73,18 +79,23 @@ export function useCometState(
         web3.read.chainId === marketStateData?.chainInformation.chainId
       ) {
         let newState: CometState;
+        // Read alongside the market so that the boosted rate arrives with the rest of the state.
+        // The read never rejects, and gives up after WHITELISTED_SUPPLY_READ_TIMEOUT_MS.
+        const whitelistedSupplyRead = queryWhitelistedSupply(web3.read.provider.connection, marketStateData);
         if (account) {
-          const cometResponse = await queryCometDataWithAccount(
-            web3.read.provider.connection,
-            marketStateData,
-            account
-          );
-          newState = formatCometStateHydrated(cometResponse, marketStateData, rewards);
+          const [cometResponse, whitelistedSupply] = await Promise.all([
+            queryCometDataWithAccount(web3.read.provider.connection, marketStateData, account),
+            whitelistedSupplyRead,
+          ]);
+          newState = formatCometStateHydrated(cometResponse, marketStateData, rewards, whitelistedSupply);
           const ethcallProvider = new Provider(web3.read.provider, marketStateData.chainInformation.chainId);
           await maybeHydrateStEthCollateral(newState, marketStateData, account, ethcallProvider);
         } else {
-          const cometResponse = await queryCometData(web3.read.provider.connection, marketStateData);
-          newState = formatCometStateNoWallet(cometResponse, marketStateData, rewards);
+          const [cometResponse, whitelistedSupply] = await Promise.all([
+            queryCometData(web3.read.provider.connection, marketStateData),
+            whitelistedSupplyRead,
+          ]);
+          newState = formatCometStateNoWallet(cometResponse, marketStateData, rewards, whitelistedSupply);
         }
         // The app keeps this state across an account switch until the next read arrives, so it
         // carries the market and account it was read for.
@@ -222,6 +233,7 @@ const formatCometStateHydrated = (
   cometResponse: CometWithAccountStateResponse,
   market: MarketData | MarketDataLoaded,
   rewards: RewardsState,
+  whitelistedSupply: WhitelistedSupply | undefined
 ): CometStateHydrated => {
   const { borrowAPR, earnAPR } = getCometAPRs(cometResponse);
   const wrappedNativeTokenSymbol = `W${market.chainInformation.nativeToken.symbol}`;
@@ -313,7 +325,13 @@ const formatCometStateHydrated = (
     isBulkerAllowed: cometResponse.bulkerAllowance.gt(0),
     borrowAPR,
     earnAPR,
-    ...getMarketRewardsAPRs(market, rewards, totalBaseSupplyInDollars, totalBaseBorrowInDollars),
+    ...getMarketRewardsAPRs(
+      market,
+      rewards,
+      totalBaseSupplyInDollars,
+      totalBaseBorrowInDollars,
+      whitelistedSuppliedTokens(whitelistedSupply)
+    ),
     isRewardsLoading: rewards[0] === StateType.Loading
   };
 
@@ -367,7 +385,8 @@ const maybeHydrateStEthCollateral = async (
 const formatCometStateNoWallet = (
   cometResponse: CometStateResponse,
   market: MarketData | MarketDataLoaded,
-  rewards: RewardsState
+  rewards: RewardsState,
+  whitelistedSupply: WhitelistedSupply | undefined
 ): CometStateNoWallet => {
   const { borrowAPR, earnAPR } = getCometAPRs(cometResponse);
   const baseAssetDollarPrice = getBaseAssetDollarPrice(cometResponse, market);
@@ -422,7 +441,13 @@ const formatCometStateNoWallet = (
     },
     borrowAPR,
     earnAPR,
-    ...getMarketRewardsAPRs(market, rewards, totalBaseSupplyInDollars, totalBaseBorrowInDollars),
+    ...getMarketRewardsAPRs(
+      market,
+      rewards,
+      totalBaseSupplyInDollars,
+      totalBaseBorrowInDollars,
+      whitelistedSuppliedTokens(whitelistedSupply)
+    ),
     isRewardsLoading: rewards[0] === StateType.Loading
   };
 
