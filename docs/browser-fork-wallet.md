@@ -230,7 +230,7 @@ The estimator applies no file-count or test-count limit. Its selected lane count
 
 ### Performance options
 
-These options default to off. Node remains pinned to 22.22.0. Dependency versions come from `package.json` and `yarn.lock`.
+These options default to off and change no versions. Node comes from the Volta pin in `package.json`, and dependency versions come from `package.json` and `yarn.lock`.
 
 | Setting                          | Behavior                                                                                                                     |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
