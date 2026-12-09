@@ -33,6 +33,7 @@ const WHITELISTED_ADDRESSES: string[] = [
   '0x4fc126B084fD491cF417c306717019e9C0d6d087',
   '0xe8CC7A32F972dB11d2D500e52F8819CB0bE4A299',
   '0x4F2083f5fBede34C2714aFfb3105539775f7FE64',
+  '0xeb79aF8570f8a523D17A47706cF28dA41B490ea0',
 ];
 
 // Whitelisted addresses that exist for testing only. They see the whitelisted
