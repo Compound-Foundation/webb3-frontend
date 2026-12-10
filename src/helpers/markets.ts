@@ -78,13 +78,7 @@ export const MARKETS: MarketData[] = [
           borrowCompPerDay: 55n * 10n ** 18n,
         }
       }],
-      [1, 'ETH', 'Ether', mainnetWETHRoots, {
-        rewardsOverwrite: {
-          rewardsAssetSymbol: "COMP",
-          supplyCompPerDay: 0n,
-          borrowCompPerDay: 0n,
-        }
-      }],
+      [1, 'ETH', 'Ether', mainnetWETHRoots],
       [1, 'USDT', 'Tether', mainnetUSDTRoots, {
         rewardsOverwrite: {
           rewardsAssetSymbol: "COMP",
