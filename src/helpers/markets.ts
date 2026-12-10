@@ -81,15 +81,15 @@ export const MARKETS: MarketData[] = [
       [1, 'ETH', 'Ether', mainnetWETHRoots, {
         rewardsOverwrite: {
           rewardsAssetSymbol: "COMP",
-          supplyCompPerDay: 10n * 10n ** 18n,
-          borrowCompPerDay: 20n * 10n ** 18n,
+          supplyCompPerDay: 0n,
+          borrowCompPerDay: 0n,
         }
       }],
       [1, 'USDT', 'Tether', mainnetUSDTRoots, {
         rewardsOverwrite: {
           rewardsAssetSymbol: "COMP",
           supplyCompPerDay: 30n * 10n ** 18n,
-          borrowCompPerDay: 30n * 10n ** 18n,
+          borrowCompPerDay: 18n * 10n ** 18n,
         }
       }],
       [1, 'wstETH', 'Lido Wrapped Staked ETH', mainnetWSTETHRoots],
