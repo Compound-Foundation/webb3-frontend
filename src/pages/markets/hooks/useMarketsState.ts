@@ -11,6 +11,7 @@ import Comet from '@helpers/abis/Comet';
 import ERC20 from '@helpers/abis/ERC20';
 import { adjustCollateralPrice, getBaseAssetPriceFeed } from '@helpers/baseAssetPrice';
 import { getHardcodedFeedPrice, getRemappedPriceFeed } from '@helpers/deprecatedMarkets';
+import { queryWhitelistedSupply, whitelistedSuppliedTokens } from '@helpers/institutionalWhitelistedSupply';
 import { aprAt, RateModel } from '@helpers/interestRates';
 import { isV2Market } from '@helpers/markets';
 import { getMockMarketState } from '@helpers/mocks';
@@ -86,6 +87,9 @@ const getState = async (rawProvider: JsonRpcProvider, market: MarketData | Marke
 
   const provider = new StaticJsonRpcProvider(rawProvider.connection);
   const ethcallProvider = new Provider(provider, market.chainInformation.chainId);
+  // Started here so that it runs alongside the reads below. The read never rejects, and gives up
+  // after WHITELISTED_SUPPLY_READ_TIMEOUT_MS.
+  const whitelistedSupplyRead = queryWhitelistedSupply(rawProvider.connection, market);
 
   const cometContract = new Contract(market.marketAddress, Comet);
 
@@ -265,7 +269,13 @@ const getState = async (rawProvider: JsonRpcProvider, market: MarketData | Marke
     type: 'ProtocolAndMarketState',
     borrowAPR: borrowAPR,
     earnAPR: earnAPR,
-    ...getMarketRewardsAPRs(market, rewardsState, totalSupplyValueInDollars, totalBorrowValueInDollars),
+    ...getMarketRewardsAPRs(
+      market,
+      rewardsState,
+      totalSupplyValueInDollars,
+      totalBorrowValueInDollars,
+      whitelistedSuppliedTokens(await whitelistedSupplyRead)
+    ),
     isRewardsLoading: rewardsState[0] === StateType.Loading,
   };
   return [StateType.Hydrated, state];
