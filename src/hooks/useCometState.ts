@@ -7,7 +7,6 @@ import type { Web3 } from '@contexts/Web3Context';
 import { getAssetDisplayName, getAssetDisplaySymbol } from '@helpers/assets';
 import { adjustCollateralPrice, getBaseAssetDollarPrice, getBaseAssetPriceFeed } from '@helpers/baseAssetPrice';
 import { recordCometStateSource } from '@helpers/cometStateSource';
-import { getIsDeprecatedwUSDMMarket } from '@helpers/deprecatedMarkets';
 import {
   queryWhitelistedSupply,
   WhitelistedSupply,
@@ -193,14 +192,12 @@ export const queryCometDataWithAccount = (
   const nativeTokenToUsdPriceFeed = getBaseAssetPriceFeed(market);
 
   const wrappedNativeTokenSymbol = `W${market.chainInformation.nativeToken.symbol}`;
-  const checkDeprecatedwUSDM = getIsDeprecatedwUSDMMarket(market.baseAsset, market.chainInformation);
   return sleuth.fetch<CometWithAccountStateResponse, CometWithAccountStateQuery>(QUERY_WITH_ACCOUNT, [
     market.marketAddress,
     nativeTokenToUsdPriceFeed,
     account,
     market.bulkerAddress,
     wrappedNativeTokenSymbol,
-    checkDeprecatedwUSDM,
   ]);
 };
 
