@@ -58,18 +58,11 @@ const MARKET_OVERRIDES: Record<string, Pick<MarketData, 'isNew' | 'rewardsOverwr
       borrowCompPerDay: 55n * 10n ** 18n,
     },
   },
-  '1:weth': {
-    rewardsOverwrite: {
-      rewardsAssetSymbol: 'COMP',
-      supplyCompPerDay: 10n * 10n ** 18n,
-      borrowCompPerDay: 20n * 10n ** 18n,
-    },
-  },
   '1:usdt': {
     rewardsOverwrite: {
       rewardsAssetSymbol: 'COMP',
       supplyCompPerDay: 30n * 10n ** 18n,
-      borrowCompPerDay: 30n * 10n ** 18n,
+      borrowCompPerDay: 18n * 10n ** 18n,
     },
   },
   '1:institutional_usdc': { isNew: true },

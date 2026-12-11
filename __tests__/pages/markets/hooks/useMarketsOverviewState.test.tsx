@@ -1,13 +1,29 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
+import { getAddress } from 'ethers/lib/utils';
 import { ReactNode } from 'react';
 
+import { CHAINS } from '@constants/chains';
 import RewardsStateContext from '@contexts/RewardsStateContext';
+import { queryWhitelistedSupply } from '@helpers/institutionalWhitelistedSupply';
+import { getLatestMarketSummaryEndpoint } from '@helpers/urls';
 import { useMarketsOverviewState } from '@pages/markets/hooks/useMarketsOverviewState';
 import { StateType } from '@types';
 
+import { rest, server } from '../../../../handlers/server';
+import mockMarketListResponse from '../../../mocks/mockMarketListResponse.json';
+
+// The hook reads each institutional market's whitelisted supply over RPC. The tests answer for it,
+// so that no request leaves the test.
+jest.mock('@helpers/institutionalWhitelistedSupply', () => ({
+  ...jest.requireActual('@helpers/institutionalWhitelistedSupply'),
+  queryWhitelistedSupply: jest.fn(),
+}));
+
+const mockQueryWhitelistedSupply = queryWhitelistedSupply as jest.Mock;
+
 // The market list and the latest summaries come from the summary MSW serves. Rewards are loaded without a COMP
-// price, so the mainnet USDC and WETH rewards overrides only add their rewards asset symbol
+// price, so the mainnet USDC rewards override only adds its rewards asset symbol
 const Provider = ({ children }: { children: ReactNode }) => {
   const queryClient = new QueryClient();
 
@@ -19,6 +35,11 @@ const Provider = ({ children }: { children: ReactNode }) => {
 };
 
 describe('useMarketsOverview', () => {
+  beforeEach(() => {
+    mockQueryWhitelistedSupply.mockReset();
+    mockQueryWhitelistedSupply.mockResolvedValue(undefined);
+  });
+
   test('should return loading state', () => {
     const { result } = renderHook(() => useMarketsOverviewState(), { wrapper: Provider });
     expect(result.current).toEqual([StateType.Loading]);
@@ -244,7 +265,6 @@ describe('useMarketsOverview', () => {
               },
               date: '2023-09-07',
               isRewardsLoading: false,
-              rewardsAssetSymbol: 'COMP',
               supplyAPR: 18374010062832000n,
               supplyRewardsAPR: 0n,
               status: 'success',
@@ -359,6 +379,48 @@ describe('useMarketsOverview', () => {
           ],
         },
       ])
+    );
+  });
+
+  test('publishes the boosted rate computed from the whitelisted supply it read', async () => {
+    const institutionalEntry = mockMarketListResponse.find((entry) => entry.is_institutional);
+    if (institutionalEntry === undefined) {
+      throw new Error('Expected an institutional market in the mock market list');
+    }
+    // $4M of USDC is whitelisted: 2,000 a day over 4M is 18.25%
+    mockQueryWhitelistedSupply.mockResolvedValue({ whitelistedSupply: 4_000_000_000_000n, baseScale: 1_000_000n });
+    server.use(
+      rest.get(getLatestMarketSummaryEndpoint(), (_req, res, ctx) =>
+        res(
+          ctx.status(200),
+          ctx.json([
+            {
+              ...institutionalEntry,
+              borrow_apr: '0.03',
+              supply_apr: '0.02',
+              total_borrow_value: '5000000',
+              total_supply_value: '10000000',
+              total_collateral_value: '12000000',
+              utilization: '500000000000000000',
+              base_usd_price: '1',
+              collateral_asset_symbols: [],
+              timestamp: 1694099357,
+              date: '2023-09-07',
+            },
+          ])
+        )
+      )
+    );
+
+    const { result } = renderHook(() => useMarketsOverviewState(), { wrapper: Provider });
+
+    await waitFor(() => expect(result.current[0]).toBe(StateType.Hydrated));
+
+    const [, state] = result.current;
+    expect(state?.latestMarketSummaries[0].supplyRewardsAPR).toEqual(1825n * 10n ** 14n);
+    expect(mockQueryWhitelistedSupply).toHaveBeenCalledWith(
+      CHAINS[institutionalEntry.chain_id].url,
+      expect.objectContaining({ institutional: true, marketAddress: getAddress(institutionalEntry.comet.address) })
     );
   });
 });
