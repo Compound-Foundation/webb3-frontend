@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { FullConfig, Suite, TestCase, TestResult } from '@playwright/test/reporter';
 
 import * as secrets from '../secrets';
+import { v3Api } from '../settings';
 import SummaryReporter, { testId } from '../summaryReporter';
 
 /** A test case as the reporter reads one. */
@@ -46,7 +47,7 @@ const MANIFEST = {
   },
   app: { devResolved: { DEV: true } },
   tls: { mode: 'node-trusts-harness-certificate' },
-  v3Api: { label: 'not configured' },
+  v3Api: v3Api({}),
   contracts: { usdcImplementation: '0x00' },
 };
 
@@ -88,6 +89,10 @@ async function summaryOf(
 
 test('a run of the whole suite, every test passed, gives PASS', async () => {
   expect(await summaryOf(FULL, () => FULL.map(id))).toContain('Verdict: **PASS**');
+});
+
+test('reports production v3 API data by default', async () => {
+  expect(await summaryOf(FULL, () => FULL.map(id))).toContain('- v3 API: production v3 API data, not fork state');
 });
 
 test('a title-filtered run that represents every spec file but omits tests is INCOMPLETE', async () => {

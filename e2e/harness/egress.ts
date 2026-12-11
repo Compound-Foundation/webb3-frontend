@@ -1,9 +1,8 @@
-// The browser's network boundary. A context reaches only the exact origins a test needs: the app, the
-// HTTPS RPC proxy and the screening stub, plus Vite's HMR WebSocket on the dev server, and, when one is
-// configured, GET and HEAD under the read-only prefixes of the public v3 API. Every other HTTP request is
-// aborted and every other WebSocket is closed, including the raw anvil fork, the upstream proxy, the wallet
-// server and every production host. Service workers are blocked by the context options
-// (`serviceWorkers: 'block'`), because Playwright's routes do not see their requests.
+// A browser context can reach the app, the HTTPS RPC proxy and the screening stub.
+// The dev server also needs Vite's HMR WebSocket. For the public v3 API, the harness allows only GET
+// and HEAD under the configured read-only prefixes. The harness blocks other HTTP requests and WebSockets.
+// The browser cannot reach raw anvil, the upstream proxy, the wallet server or other production hosts.
+// The context blocks service workers because Playwright's routes do not see their requests.
 //
 // Playwright calls a route for a request's first URL only, and the browser follows a redirect without
 // calling it again. So the route never lets the browser make a request itself: it fetches each allowed
