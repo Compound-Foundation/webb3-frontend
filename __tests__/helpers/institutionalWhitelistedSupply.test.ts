@@ -10,7 +10,8 @@ import {
   WHITELISTED_SUPPLY_READ_TIMEOUT_MS,
   whitelistedSuppliedTokens,
 } from '@helpers/institutionalWhitelistedSupply';
-import { getMarkets } from '@helpers/markets';
+
+import { MOCK_MARKETS } from '../mocks/mockMarkets';
 
 const mockSleuthFetch = jest.fn();
 jest.mock('@helpers/sleuth/sleuth', () => {
@@ -20,8 +21,8 @@ jest.mock('@helpers/sleuth/sleuth', () => {
 
 const TEST_ACCOUNTS = ['0xB819706e897eaCf235CdB5048962bD65873202C4', '0x3e323C347D4bdd129741fE202b4038EE460BEb50'];
 
-const institutionalMarket = getMarkets(true).find((market) => market.institutional);
-const standardMarket = getMarkets(true).find((market) => !market.institutional);
+const institutionalMarket = MOCK_MARKETS.find((market) => market.institutional);
+const standardMarket = MOCK_MARKETS.find((market) => !market.institutional);
 
 if (institutionalMarket === undefined || standardMarket === undefined) {
   throw new Error('Expected both an institutional and a standard market to be configured');
