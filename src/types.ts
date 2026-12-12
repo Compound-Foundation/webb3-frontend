@@ -196,8 +196,6 @@ export type DisplayAccount = {
   address: string;
   displayName?: string;
   imageUrl?: string;
-  votes?: string;
-  voteWeight?: string;
 };
 
 export type RewardsTokenState = {
