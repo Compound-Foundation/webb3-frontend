@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getAddress } from 'ethers/lib/utils';
 
 import { CHAINS } from '@constants/chains';
+import { PINNED_DEPLOYMENTS } from '@constants/pinnedDeployments';
 import { iconNameForChainId } from '@helpers/assets';
 import { convertApiResponse } from '@helpers/functions';
 import { V2_MARKET } from '@helpers/markets';
@@ -17,38 +18,7 @@ export type MarketsState = MarketsStateLoading | MarketsStateHydrated;
 export const LATEST_MARKET_SUMMARY_QUERY_KEY = ['latestMarketSummary'];
 const LATEST_MARKET_SUMMARY_REFRESH_INTERVAL = 1000 * 60 * 10; // 10 minutes
 
-// Markets are listed in this order; markets missing from it go last, in summary order
-const MARKET_PRIORITY = [
-  '1:usdc',
-  '1:weth',
-  '1:usdt',
-  '1:wsteth',
-  '1:usds',
-  '1:wbtc',
-  '1:institutional_usdc',
-  '137:usdc',
-  '137:usdt',
-  '42161:usdc',
-  '42161:usdc.e',
-  '42161:weth',
-  '42161:usdt',
-  '10:usdc',
-  '10:usdt',
-  '10:weth',
-  '8453:usdc',
-  '8453:usdbc',
-  '8453:usds',
-  '8453:weth',
-  '8453:aero',
-  '534352:usdc',
-  '5000:usde',
-  '59144:usdc',
-  '130:usdc',
-  '130:weth',
-  '2020:weth',
-  '2020:wron',
-  '59144:weth',
-];
+const MARKET_PRIORITY = [...PINNED_DEPLOYMENTS.keys()];
 
 const MARKET_OVERRIDES: Record<string, Pick<MarketData, 'isNew' | 'rewardsOverwrite'>> = {
   '1:usdc': {
@@ -82,6 +52,27 @@ function toMarketData(entry: LatestMarketSummaryResponse): MarketData {
     throw new Error('Market summary has no market list fields');
   }
 
+  const deployment = PINNED_DEPLOYMENTS.get(`${chainId}:${deploymentKey}`);
+  const listed = {
+    marketAddress: getAddress(comet.address),
+    bulkerAddress: getAddress(comet.bulker),
+    rewardsAddress: getAddress(comet.rewards),
+  };
+  const pinned = deployment && {
+    marketAddress: getAddress(deployment.roots.comet),
+    bulkerAddress: getAddress(deployment.roots.bulker),
+    rewardsAddress: getAddress(deployment.roots.rewards),
+  };
+  const hasPinnedDeployment =
+    deployment !== undefined &&
+    pinned !== undefined &&
+    displayName === deployment.symbol &&
+    (slug ?? undefined) === deployment.slug &&
+    !!isInstitutional === (deploymentKey === 'institutional_usdc') &&
+    listed.marketAddress === pinned.marketAddress &&
+    listed.bulkerAddress === pinned.bulkerAddress &&
+    listed.rewardsAddress === pinned.rewardsAddress;
+
   return {
     baseAsset: {
       symbol: displayName,
@@ -91,9 +82,8 @@ function toMarketData(entry: LatestMarketSummaryResponse): MarketData {
     },
     chainInformation,
     iconPair: [isInstitutional ? 'INSTITUTIONAL' : iconNameForChainId(chainId), displayName],
-    marketAddress: getAddress(comet.address),
-    bulkerAddress: getAddress(comet.bulker),
-    rewardsAddress: getAddress(comet.rewards),
+    hasPinnedDeployment,
+    ...(hasPinnedDeployment ? pinned : listed),
     slug: slug ?? undefined,
     institutional: isInstitutional || false,
     status,

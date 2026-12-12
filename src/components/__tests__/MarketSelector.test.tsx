@@ -18,11 +18,15 @@ import MarketSelector from '../MarketSelector';
 
 // Mainnet WETH comet; its base asset is displayed as ETH, so look it up by address
 const weth = MOCK_MARKETS.find(
-  (market) => market.marketAddress.toLowerCase() === '0xa17581a9e3356d9a858b789d68b4d866e593ae94'
+  (market) => market.marketAddress.toLowerCase() === '0xa17581a9e3356d9a858b789d68b4d866e593ae94',
 ) as MarketData;
 
 const summaryWithStatus = (market: MarketData, status: MarketStatus) =>
-  ({ chainId: market.chainInformation.chainId, comet: { address: market.marketAddress }, status }) as LatestMarketSummaryResponse;
+  ({
+    chainId: market.chainInformation.chainId,
+    comet: { address: market.marketAddress },
+    status,
+  }) as LatestMarketSummaryResponse;
 
 const renderSelector = (wethStatus: MarketStatus) => {
   const selected: SelectedMarketData = {
@@ -40,7 +44,7 @@ const renderSelector = (wethStatus: MarketStatus) => {
           <MarketSelector />
         </SelectedMarketContext.Provider>
       </MockMarketsProvider>
-    </MemoryRouter>
+    </MemoryRouter>,
   );
   return selected;
 };
@@ -73,8 +77,7 @@ describe('MarketSelector — market statuses', () => {
 });
 
 describe('MarketSelector — market list refresh', () => {
-  test('keeps working when the hovered network leaves the market list', async () => {
-    const BASE_CHAIN_ID = 8453;
+  const renderWithRefresh = () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryDefaults(LATEST_MARKET_SUMMARY_QUERY_KEY, { enabled: false });
     queryClient.setQueryData(LATEST_MARKET_SUMMARY_QUERY_KEY, MOCK_MARKET_LIST);
@@ -95,6 +98,29 @@ describe('MarketSelector — market list refresh', () => {
       </MemoryRouter>,
     );
 
+    return { queryClient, selected };
+  };
+
+  test('a changed Bulker leaves the market visible but disables selection', async () => {
+    const { queryClient, selected } = renderWithRefresh();
+    act(() => {
+      queryClient.setQueryData(
+        LATEST_MARKET_SUMMARY_QUERY_KEY,
+        MOCK_MARKET_LIST.map((entry) =>
+          entry.chainId === 1 && entry.deploymentKey === 'weth'
+            ? { ...entry, comet: { ...entry.comet, bulker: '0x0000000000000000000000000000000000000011' } }
+            : entry,
+        ),
+      );
+    });
+    const option = await openAndClickWeth();
+    expect(option).toHaveAttribute('aria-disabled', 'true');
+    expect(selected.selectMarket).not.toHaveBeenCalled();
+  });
+
+  test('keeps working when the hovered network leaves the market list', async () => {
+    const BASE_CHAIN_ID = 8453;
+    const { queryClient } = renderWithRefresh();
     await userEvent.click(screen.getByText(MOCK_DEFAULT_MARKET.baseAsset.symbol));
     await userEvent.hover(screen.getByText('Base'));
     act(() => {

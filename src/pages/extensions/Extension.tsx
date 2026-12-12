@@ -1,6 +1,6 @@
 import { ExtMessage, InMessage } from '@compound-finance/comet-extension';
 import { Contract } from '@ethersproject/contracts';
-import { ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 
 import IconPair from '@components/IconPair';
@@ -15,6 +15,7 @@ import { filterMap } from '@helpers/functions';
 import { PreEstimatedAction } from '@helpers/gasEstimator';
 import { marketKey } from '@helpers/markets';
 import { getBlockExplorerUrlForAddress } from '@helpers/urls';
+import { SendWithdrawnError } from '@helpers/walletErrors';
 import { useMarkets } from '@hooks/useMarkets';
 import { parseMarketKey } from '@hooks/useSelectedMarket';
 import { Theme } from '@hooks/useThemeManager';
@@ -51,7 +52,7 @@ const Extension = ({
   cometState,
   transactions,
   web3,
-  addTransaction,
+  addTransaction: submitTransaction,
   setShowConnectWalletModal,
   estimatedGasMap,
 }: BaseProps) => {
@@ -59,6 +60,28 @@ const Extension = ({
   const [searchParams, setSearchParams] = useSearchParams();
   const { extensionId } = useParams();
   const { selectedMarket, selectMarket } = useContext(getSelectedMarketContext());
+  // The manager can still be estimating gas when a refresh removes the selected deployment.
+  const selected = selectedMarket[1];
+  const activeMarket = useRef<string>();
+  const deploymentKey = selected?.hasPinnedDeployment
+    ? `${selected.chainInformation.chainId}:${selected.marketAddress}`
+    : undefined;
+  useLayoutEffect(() => {
+    activeMarket.current = deploymentKey;
+    return () => {
+      activeMarket.current = undefined;
+    };
+  }, [deploymentKey]);
+  const addTransaction: AddTransaction = (key, description, send, ...args) =>
+    submitTransaction(
+      key,
+      description,
+      (...params) => {
+        if (!deploymentKey || activeMarket.current !== deploymentKey) throw new SendWithdrawnError();
+        return send(...params);
+      },
+      ...args,
+    );
   const writeState = useWriteCometState(web3, addTransaction);
   const [extensionLoaded, setExtensionLoaded] = useState<boolean>(false);
   const iFrameHeight = 1000;
@@ -191,7 +214,7 @@ const Extension = ({
     } else {
       setExtensionState(undefined);
     }
-  }, [web3.write.account, extension, operator, timer]);
+  }, [web3.write.account, extension, operator, timer, deploymentKey]);
 
   if (extension === undefined) {
     return (
@@ -245,7 +268,7 @@ const Extension = ({
     extension.supportedMarkets === AllMarkets
       ? AllMarkets
       : filterMap<[string, string | null], MarketData>(Object.entries(extension.supportedMarkets), ([key]) =>
-          parseMarketKey(markets, key)
+          parseMarketKey(markets, key),
         );
   const operatorAddressInfo: [string | null | undefined, number] | undefined =
     selectedMarket[1] !== undefined ? [operator, selectedMarket[1].chainInformation.chainId] : undefined;

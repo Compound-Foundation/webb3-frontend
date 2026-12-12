@@ -46,11 +46,35 @@ const LEGACY_MARKETS: [number, string, string, { comet: string; bulker: string; 
 ];
 
 const LEGACY_SHORT_KEYS = [
-  'usdc-mainnet', 'weth-mainnet', 'usdt-mainnet', 'wsteth-mainnet', 'usds-mainnet', 'wbtc-mainnet',
-  'usdc-institutional-mainnet', 'usdc.e-polygon', 'usdt0-polygon', 'usdc-arb', 'usdc.e-arb', 'weth-arb',
-  'usd₮0-arb', 'usdc-op', 'usdt-op', 'weth-op', 'usdc-basemainnet', 'usdbc-basemainnet', 'usds-basemainnet',
-  'weth-basemainnet', 'aero-basemainnet', 'usdc-scroll', 'usde-mantle', 'usdc-linea', 'usdc-unichain',
-  'weth-unichain', 'weth-ronin', 'ron-ronin', 'weth-linea',
+  'usdc-mainnet',
+  'weth-mainnet',
+  'usdt-mainnet',
+  'wsteth-mainnet',
+  'usds-mainnet',
+  'wbtc-mainnet',
+  'usdc-institutional-mainnet',
+  'usdc.e-polygon',
+  'usdt0-polygon',
+  'usdc-arb',
+  'usdc.e-arb',
+  'weth-arb',
+  'usd₮0-arb',
+  'usdc-op',
+  'usdt-op',
+  'weth-op',
+  'usdc-basemainnet',
+  'usdbc-basemainnet',
+  'usds-basemainnet',
+  'weth-basemainnet',
+  'aero-basemainnet',
+  'usdc-scroll',
+  'usde-mantle',
+  'usdc-linea',
+  'usdc-unichain',
+  'weth-unichain',
+  'weth-ronin',
+  'ron-ronin',
+  'weth-linea',
 ];
 
 const withoutV2 = markets.filter((market) => !isV2Market(market));
@@ -67,6 +91,7 @@ describe('summaryToMarkets', () => {
         symbol,
         name,
       ]);
+      expect(market.hasPinnedDeployment).toBe(true);
       expect(market.marketAddress).toEqual(addresses.comet);
       expect(market.bulkerAddress).toEqual(addresses.bulker);
       expect(market.rewardsAddress).toEqual(addresses.rewards);
@@ -167,8 +192,13 @@ describe('summaryToMarkets', () => {
     expect(() => summaryToMarkets([])).toThrow();
     expect(() =>
       summaryToMarkets(
-        entries.map((entry) => ({ ...entry, deploymentKey: undefined, displayName: undefined, baseAssetName: undefined }))
-      )
+        entries.map((entry) => ({
+          ...entry,
+          deploymentKey: undefined,
+          displayName: undefined,
+          baseAssetName: undefined,
+        })),
+      ),
     ).toThrow();
     warn.mockRestore();
   });
@@ -193,6 +223,27 @@ describe('extension operators for the market list', () => {
     const bulker = extensionById('bulker');
     expect(getOperator(bulker, marketByAddress(mainnetUSDC.comet))).toEqual(mainnetUSDC.bulker);
     expect(getOperator(bulker, marketByAddress(mainnetWETH.comet))).toEqual(mainnetWETH.bulker);
+  });
+
+  test.each([
+    { deploymentKey: 'unreviewed' },
+    { chainId: 8453 },
+    { displayName: 'ETH' },
+    { slug: 'usdc-institutional' },
+    { isInstitutional: true },
+    {
+      comet: {
+        address: mainnetUSDC.comet,
+        bulker: LEGACY_ADDRESSES.mainnetWSTETH.bulker,
+        rewards: mainnetUSDC.rewards,
+      },
+    },
+  ])('displays a mismatched market without enabling the Bulker for %j', (change) => {
+    const entry = { ...mainnetEntries[0], ...change };
+    const listed = summaryToMarkets([entry]);
+    expect(listed.summaries).toEqual([entry]);
+    expect(listed.defaultMarket.hasPinnedDeployment).toBe(false);
+    expect(getOperator(extensionById('bulker'), listed.defaultMarket)).toBeNull();
   });
 
   test('keeps the bulker extension limited to its configured markets', () => {

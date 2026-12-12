@@ -23,9 +23,9 @@ const MARKET_UNAVAILABLE = 'Market temporarily unavailable.';
 
 const MarketSelector = () => {
   const [marketDropdownActive, setMarketDropdownActive] = useState<boolean>(false);
-  const { selectedMarket, selectMarket } = useContext(getSelectedMarketContext());
-  const [selectedChainId, setSelectedChainId] = useState<number>(selectedMarket[1]?.chainInformation.chainId ?? 1);
-  const [, currentMarket] = selectedMarket;
+  const { selectedMarket, selectMarket, readOnlyMarket } = useContext(getSelectedMarketContext());
+  const currentMarket = readOnlyMarket ?? selectedMarket[1];
+  const [selectedChainId, setSelectedChainId] = useState<number>(currentMarket?.chainInformation.chainId ?? 1);
   const [marketsStateType, marketsState] = useMarkets();
   const marketsByNetwork = getMarketsByNetwork(marketsStateType === StateType.Hydrated ? marketsState.markets : []);
   // A market list refresh can drop the network picked earlier
@@ -197,9 +197,9 @@ const MarketOption = ({ isCurrentMarket, isError, market, pathname, onClick, loa
   const hoverHandlers = { onMouseEnter: () => setHovered(true), onMouseLeave: () => setHovered(false) };
   const content = (
     <>
-      <MarketNetworkIcon icon={market.iconPair[1]} className={`${isError ? 'icon-disabled' : ''}`}/>
+      <MarketNetworkIcon icon={market.iconPair[1]} className={`${isError ? 'icon-disabled' : ''}`} />
       <div className="market-selector__option__info">
-        <span className={`label text-color--1 L1 ${isError ? "text-color--3" : ''}`}>{market.baseAsset.symbol}</span>
+        <span className={`label text-color--1 L1 ${isError ? 'text-color--3' : ''}`}>{market.baseAsset.symbol}</span>
         {loading && <span className="label label--secondary text-color--2">{APPROVE_IN_WALLET}</span>}
       </div>
       {isError && (
@@ -268,7 +268,7 @@ const SupportedMarkets = ({ currentMarket, markets, pathname, onSelectMarket }: 
 
     const isCurrentMarket = currentMarket === undefined ? false : areSameMarket(currentMarket, market);
     // Markets in the error status are shown but can't be picked
-    const isError = market.status === 'error';
+    const isError = market.status === 'error' || market.hasPinnedDeployment === false;
     return (
       <Fragment key={`${index}-${market.baseAsset}`}>
         {market.baseAsset.symbol === V2_MARKET_KEY && (

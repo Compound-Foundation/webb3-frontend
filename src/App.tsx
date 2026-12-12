@@ -1,6 +1,6 @@
 import '../styles/main.scss';
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import AlertBanner from '@components/AlertBanner';
 import ConnectWalletModal from '@components/ConnectWalletModal';
@@ -46,6 +46,11 @@ function App({ Component, pageProps }: any) {
   const SelectedMarketContext = getSelectedMarketContext();
 
   const location = useLocation();
+  const showReadOnlyMarket =
+    selectedMarketState.readOnlyMarket !== undefined &&
+    (location.pathname === '/' ||
+      location.pathname.startsWith('/extensions') ||
+      location.pathname.startsWith('/markets/'));
 
   const {
     transactions,
@@ -191,8 +196,8 @@ function App({ Component, pageProps }: any) {
             selectedMarketState.selectedMarket[1] as MarketDataLoaded,
             cometState[1].baseAsset,
             cometState[1].collateralAssets,
-            actions
-          )
+            actions,
+          ),
         );
       }
     }
@@ -204,7 +209,7 @@ function App({ Component, pageProps }: any) {
       preEstimateGas(actions);
     },
     walletSession,
-    isSingleActionRoute(lendingRoute)
+    isSingleActionRoute(lendingRoute),
   );
 
   // A change of the wallet's network keeps the queue but drops its estimates. This effect then
@@ -221,7 +226,7 @@ function App({ Component, pageProps }: any) {
       const actionsInQueue = actionQueue.getActions(
         cometState[1].baseAsset,
         cometState[1].collateralAssets,
-        rewardsState
+        rewardsState,
       );
       preEstimateGas(actionsInQueue);
     }
@@ -264,7 +269,7 @@ function App({ Component, pageProps }: any) {
             <MerklRedirectModalProvider>
               <SafeAutoConnect />
               <AlertBanner web3={web3} />
-              <MerklRedirectModal web3={web3}/>
+              <MerklRedirectModal web3={web3} />
               <Header
                 web3={web3}
                 transactions={transactions}
@@ -293,24 +298,30 @@ function App({ Component, pageProps }: any) {
               <NetworkSwitchModal state={networkSwitchState} onSwitchNetwork={handleSwitchNetwork} />
               <div className="app-content">
                 <WrappedLendingContext.Provider value={wrappedLending}>
-                  <Component
-                    transactions={transactions}
-                    web3={web3}
-                    addTransaction={addTransaction}
-                    theme={theme}
-                    cometState={cometState}
-                    setShowConnectWalletModal={setShowConnectWalletModal}
-                    switchWriteNetwork={(chainId: number, description?: string) => {
-                      if (web3.write.chainId) {
-                        handleRequestNetworkSwitch(web3.write.chainId, chainId, description);
-                        return;
-                      }
+                  {showReadOnlyMarket ? (
+                    <div className="panel" role="status">
+                      Transactions are unavailable for this market. <Link to="/markets">View market summaries</Link>
+                    </div>
+                  ) : (
+                    <Component
+                      transactions={transactions}
+                      web3={web3}
+                      addTransaction={addTransaction}
+                      theme={theme}
+                      cometState={cometState}
+                      setShowConnectWalletModal={setShowConnectWalletModal}
+                      switchWriteNetwork={(chainId: number, description?: string) => {
+                        if (web3.write.chainId) {
+                          handleRequestNetworkSwitch(web3.write.chainId, chainId, description);
+                          return;
+                        }
 
-                      web3.switchWriteNetwork(chainId);
-                    }}
-                    estimatedGasMap={estimatedGasMap}
-                    {...pageProps}
-                  />
+                        web3.switchWriteNetwork(chainId);
+                      }}
+                      estimatedGasMap={estimatedGasMap}
+                      {...pageProps}
+                    />
+                  )}
                 </WrappedLendingContext.Provider>
                 <ScreeningErrorOverlay screeningStatus={web3.screeningStatus} />
               </div>
