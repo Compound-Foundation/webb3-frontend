@@ -85,7 +85,6 @@ describe('the v3 API URL', () => {
   test('gives the browser read-only prefixes for the default URL', () => {
     expect(v3ApiReadPrefixes(v3ApiUrl({}))).toEqual([
       'https://v3-api.compound.xyz/market',
-      'https://v3-api.compound.xyz/governance',
       'https://v3-api.compound.xyz/account',
       'https://v3-api.compound.xyz/legacy',
     ]);

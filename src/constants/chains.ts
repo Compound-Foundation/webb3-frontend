@@ -495,14 +495,6 @@ export const CHAINS: {
   },
 };
 
-export const isTestnet = (chainId: number) => {
-  return CHAINS[chainId].testnet;
-};
-
-export const getChainKey = (chainId: number) => {
-  return CHAINS[chainId].key;
-};
-
 export const URLS: { [chainId: number]: string } = Object.keys(CHAINS).reduce<{
   [chainId: number]: string;
 }>((accumulator, chainId) => {

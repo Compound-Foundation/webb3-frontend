@@ -1,4 +1,4 @@
-import { PRIVACY_URL, TALLY_GOV_URL, TERMS_URL } from '@helpers/urls';
+import { GOVERNANCE_URL, PRIVACY_URL, TERMS_URL } from '@helpers/urls';
 import { Theme } from '@hooks/useThemeManager';
 
 export type FooterProps = {
@@ -12,7 +12,7 @@ const Footer = ({ theme, setTheme }: FooterProps) => {
       <div className="container">
         <div className="footer__content">
           <div className="footer__content__left footer__links">
-            <a href={TALLY_GOV_URL} target="_blank" rel="noreferrer">
+            <a href={GOVERNANCE_URL} target="_blank" rel="noreferrer">
               Governance
             </a>
             <a href={TERMS_URL} target="_blank" rel="noreferrer">
