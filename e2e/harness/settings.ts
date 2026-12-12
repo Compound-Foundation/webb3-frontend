@@ -1,13 +1,17 @@
 // The harness's private configuration from the environment. None of it is a `VITE_*` variable, so none of it
 // reaches the app's bundle unless the harness passes it on deliberately.
 
+/** The production v3 API, which the app needs to load its markets. */
+const DEFAULT_V3_API_URL = 'https://v3-api.compound.xyz';
+
 /**
- * The optional production v3 API: a public, credential-free HTTPS base URL, with no user, query or fragment,
- * and no path segment that looks like a key. Its displays are production data, not fork state.
+ * The v3 API: `BROWSER_TEST_V3_API_URL` when set, otherwise the production v3 API. An override must be a public,
+ * credential-free HTTPS base URL, with no user, query or fragment, and no path segment that looks like a key. Its
+ * displays are production data, not fork state.
  */
-export function v3ApiUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function v3ApiUrl(env: NodeJS.ProcessEnv = process.env): string {
   const value = env.BROWSER_TEST_V3_API_URL;
-  if (value === undefined || value === '') return undefined;
+  if (value === undefined || value === '') return DEFAULT_V3_API_URL;
   let url: URL;
   try {
     url = new URL(value);
@@ -35,5 +39,9 @@ export function v3ApiUrl(env: NodeJS.ProcessEnv = process.env): string | undefin
 export const V3_API_READ_PATHS = ['/market', '/account', '/legacy'];
 
 /** The read-only egress prefixes for a v3 API base URL. */
-export const v3ApiReadPrefixes = (base: string | null) =>
-  base === null ? [] : V3_API_READ_PATHS.map((each) => `${base}${each}`);
+export const v3ApiReadPrefixes = (base: string) => V3_API_READ_PATHS.map((each) => `${base}${each}`);
+
+/** The v3 API as the run's manifest and summary record it. */
+export function v3Api(env: NodeJS.ProcessEnv = process.env): { url: string; label: string } {
+  return { url: v3ApiUrl(env), label: 'production v3 API data, not fork state' };
+}
