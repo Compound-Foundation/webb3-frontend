@@ -6,7 +6,7 @@ import type { Web3 } from '@contexts/Web3Context';
 import { getShortAddress } from '@helpers/address';
 import { filterMap } from '@helpers/functions';
 import { isV2Market } from '@helpers/markets';
-import { COMPOUND_URL, getBlockExplorerUrlForTransaction, TALLY_GOV_URL, V2_URL } from '@helpers/urls';
+import { COMPOUND_URL, getBlockExplorerUrlForTransaction, GOVERNANCE_URL, V2_URL } from '@helpers/urls';
 import useDisableScroll from '@hooks/useDisableScroll';
 import { RECENT_NUM, useTransactionHistory } from '@hooks/useTransactionHistory';
 import { Transaction, PendingTransaction, StateType, TransactionHistoryItem, TransactionState } from '@types';
@@ -95,7 +95,7 @@ const Header = ({ web3, transactions, clearTransactions, onConnectWalletClick, o
                   Extensions
                 </span>
               </SimpleLink>
-              <SimpleLink to={TALLY_GOV_URL}>
+              <SimpleLink to={GOVERNANCE_URL}>
                 <Vote className="header__links__icon" />
                 <span style={{ width: '1.75rem' }} className="L1 label">
                   Vote
@@ -326,7 +326,7 @@ const Header = ({ web3, transactions, clearTransactions, onConnectWalletClick, o
             Extensions
           </SimpleLink>
           <SimpleLink
-            to={TALLY_GOV_URL}
+            to={GOVERNANCE_URL}
             className="heading heading--emphasized"
             onClick={() => {
               setMobileNavActive(false);
