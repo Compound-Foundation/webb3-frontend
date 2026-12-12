@@ -85,3 +85,71 @@ test('a retry that succeeds after the market list recovered keeps the refreshed 
   await waitFor(() => expect(result.current.selectedMarket[0]).toBe(StateType.Hydrated));
   expect(result.current.selectedMarket[1]?.status).toBe('success');
 });
+
+function renderSelection(initialEntry: string, summaries = MOCK_MARKET_LIST) {
+  const queryClient = new QueryClient();
+  queryClient.setQueryDefaults(LATEST_MARKET_SUMMARY_QUERY_KEY, { enabled: false });
+  queryClient.setQueryData(LATEST_MARKET_SUMMARY_QUERY_KEY, summaries);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    </MemoryRouter>
+  );
+  mockSleuthFetch.mockClear().mockResolvedValue(cometResponse);
+  const { result } = renderHook(() => useSelectedMarketState(web3), { wrapper });
+  return { result, queryClient };
+}
+
+test('an unreviewed deployment stays visible without an account or asset read', async () => {
+  const { result } = renderSelection('/?market=new-mainnet', [
+    { ...MOCK_MARKET_LIST[0], displayName: 'NEW', deploymentKey: 'new' },
+  ]);
+  await waitFor(() => expect(result.current.readOnlyMarket?.baseAsset.symbol).toBe('NEW'));
+  expect(result.current.selectedMarket).toEqual([StateType.Loading, undefined]);
+  expect(mockSleuthFetch).not.toHaveBeenCalled();
+});
+
+test('removing an active market does not switch the user to a different deployment', async () => {
+  const { result, queryClient } = renderSelection('/?market=usdc-mainnet');
+  await waitFor(() => expect(result.current.selectedMarket[0]).toBe(StateType.Hydrated));
+  act(() => {
+    queryClient.setQueryData(
+      LATEST_MARKET_SUMMARY_QUERY_KEY,
+      MOCK_MARKET_LIST.filter((entry) => entry.chainId !== 1 || entry.deploymentKey !== 'usdc'),
+    );
+  });
+  await waitFor(() => expect(result.current.readOnlyMarket?.marketAddress).toBe(MOCK_DEFAULT_MARKET.marketAddress));
+  expect(result.current.selectedMarket).toEqual([StateType.Loading, undefined]);
+  expect(mockSleuthFetch).toHaveBeenCalledTimes(1);
+});
+
+test('the local V2 entry still loads without a V3 deployment', async () => {
+  const { result } = renderSelection('/markets/v2?market=v2');
+  await waitFor(() => expect(result.current.selectedMarket[0]).toBe(StateType.Hydrated));
+  expect(result.current.selectedMarket[1]?.baseAsset.symbol).toBe('Compound V2');
+  expect(mockSleuthFetch).not.toHaveBeenCalled();
+});
+
+test.each(['address', 'bulker', 'rewards'] as const)(
+  'a changed %s removes the selected market and recovery reads the pinned deployment again',
+  async (field) => {
+    const { result, queryClient } = renderSelection('/?market=usdc-mainnet');
+    await waitFor(() => expect(result.current.selectedMarket[0]).toBe(StateType.Hydrated));
+    const changed = MOCK_MARKET_LIST.map((entry) =>
+      entry.chainId === 1 && entry.deploymentKey === 'usdc'
+        ? { ...entry, comet: { ...entry.comet, [field]: '0x0000000000000000000000000000000000000011' } }
+        : entry,
+    );
+    act(() => {
+      queryClient.setQueryData(LATEST_MARKET_SUMMARY_QUERY_KEY, changed);
+    });
+    await waitFor(() => expect(result.current.selectedMarket).toEqual([StateType.Loading, undefined]));
+    expect(mockSleuthFetch).toHaveBeenCalledTimes(1);
+    act(() => {
+      queryClient.setQueryData(LATEST_MARKET_SUMMARY_QUERY_KEY, MOCK_MARKET_LIST);
+    });
+    await waitFor(() => expect(result.current.selectedMarket[0]).toBe(StateType.Hydrated));
+    expect(mockSleuthFetch).toHaveBeenCalledTimes(2);
+    expect(mockSleuthFetch.mock.calls[1][1][0]).toBe(MOCK_DEFAULT_MARKET.marketAddress);
+  },
+);

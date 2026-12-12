@@ -33,6 +33,8 @@ function extraExtensions(): Extension[] {
 export const allExtensions: Extension[] = extensions.concat(extraExtensions());
 
 export function getOperator(extension: Extension, marketData: MarketData | MarketDataLoaded): string | null {
+  if (!marketData.hasPinnedDeployment) return null;
+
   if (import.meta.env.VITE_OPERATOR) {
     return import.meta.env.VITE_OPERATOR;
   }

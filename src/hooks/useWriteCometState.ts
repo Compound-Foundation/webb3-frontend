@@ -122,7 +122,7 @@ export function useWriteCometState(web3: Web3, addTransaction: AddTransaction): 
         ]);
       }
     },
-    [web3.write.provider, web3.write.account, web3.write.chainId, web3.read.chainId]
+    [web3.write.provider, web3.write.account, web3.write.chainId, web3.read.chainId, addTransaction]
   );
 
   const supply = useCallback(
