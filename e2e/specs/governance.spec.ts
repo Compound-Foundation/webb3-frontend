@@ -1,5 +1,3 @@
-// COM-580: the header's Vote links and the footer's Governance link point at Cactus governance. The test
-// reads each anchor's href and never follows it, so it makes no external navigation.
 import { expect, openApp, test } from '../harness/fixtures';
 
 const GOVERNANCE_URL = 'https://cactushq.xyz/gov/compound';
