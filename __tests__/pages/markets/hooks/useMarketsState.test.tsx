@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
+import { ContractFunctionRevertedError } from 'viem';
 
 import RewardsStateContext from '@contexts/RewardsStateContext';
 import { Web3 } from '@contexts/Web3Context';
@@ -162,7 +163,9 @@ describe('useMarketsState collaterals', () => {
       if (read.functionName === 'getPrice' && arg === '0xfeedb') return Promise.resolve(4n);
       if (read.functionName === 'totalsCollateral') return Promise.resolve([arg === COLLATERAL_A ? 5n : 6n, 0n]);
       if (read.functionName === 'getCollateralReserves') {
-        return arg === COLLATERAL_A ? Promise.resolve(7n) : Promise.reject(new Error('reverted'));
+        return arg === COLLATERAL_A
+          ? Promise.resolve(7n)
+          : Promise.reject(new ContractFunctionRevertedError({ abi: Comet, functionName: 'getCollateralReserves' }));
       }
       return readFromMockReads(read);
     });

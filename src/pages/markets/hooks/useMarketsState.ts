@@ -2,7 +2,7 @@ import { JsonRpcProvider } from '@ethersproject/providers';
 import { parseUnits } from '@ethersproject/units';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import type { Address } from 'viem';
+import { BaseError, ContractFunctionRevertedError, type Address } from 'viem';
 
 import RewardsStateContext from '@contexts/RewardsStateContext';
 import type { Web3 } from '@contexts/Web3Context';
@@ -77,6 +77,14 @@ export function useMarketsState(web3: Web3, marketState: MarketDataState): Marke
   return state;
 }
 
+// Only a revert reads as 0. Any other failure, such as a dropped batch, fails the refresh instead of showing a 0.
+const zeroIfReverted = (error: unknown) => {
+  if (error instanceof BaseError && error.walk((cause) => cause instanceof ContractFunctionRevertedError)) {
+    return 0n;
+  }
+  throw error;
+};
+
 const getState = async (rawProvider: JsonRpcProvider, market: MarketData | MarketDataLoaded, rewardsState: RewardsState): Promise<MarketState> => {
   if (isV2Market(market)) {
     return getV2State();
@@ -135,7 +143,7 @@ const getState = async (rawProvider: JsonRpcProvider, market: MarketData | Marke
     ...market.collateralAssets.map((asset) =>
       Promise.all([
         // A reverting price feed is priced at 0, like in the Sleuth query
-        readContract({ ...comet, functionName: 'getPrice', args: [asset.priceFeed as Address] }).catch(() => 0n),
+        readContract({ ...comet, functionName: 'getPrice', args: [asset.priceFeed as Address] }).catch(zeroIfReverted),
         readContract({ ...comet, functionName: 'totalsCollateral', args: [asset.address as Address] }),
         // getCollateralReserves reverts when the asset's balanceOf reverts or Comet's balance drops
         // below its recorded supply. Such a collateral shows 0 reserves instead of breaking the page.
@@ -143,7 +151,7 @@ const getState = async (rawProvider: JsonRpcProvider, market: MarketData | Marke
           ...comet,
           functionName: 'getCollateralReserves',
           args: [asset.address as Address],
-        }).catch(() => 0n),
+        }).catch(zeroIfReverted),
       ])
     ),
   ]);
