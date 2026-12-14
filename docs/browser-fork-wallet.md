@@ -143,7 +143,7 @@ Both services refuse RPC or screening requests with a missing or invalid lane he
 
 ### The browser's boundary
 
-Each test starts with a fresh browser context. The browser can reach the app, the RPC proxy and the screening stub. On the dev server, it can also open Vite's HMR WebSocket. The browser can send only `GET` and `HEAD` requests to the v3 API, under `/market`, `/governance`, `/account` and `/legacy` at the configured base URL.
+Each test starts with a fresh browser context. The browser can reach the app, the RPC proxy and the screening stub. On the dev server, it can also open Vite's HMR WebSocket. The browser can send only `GET` and `HEAD` requests to the v3 API, under `/market`, `/account` and `/legacy` at the configured base URL.
 
 The harness blocks other requests and WebSockets. The browser cannot reach raw anvil ports, the upstream proxy, wallet servers, the lane server, WalletConnect, Coinbase or `rpc.scroll.io`. The harness blocks service workers because Playwright's routes cannot see their requests. Each test attaches the list of blocked requests.
 
