@@ -1,14 +1,29 @@
-import v8 from 'v8';
-
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
+import { getAddress } from 'ethers/lib/utils';
 import { ReactNode } from 'react';
 
+import { CHAINS } from '@constants/chains';
 import RewardsStateContext from '@contexts/RewardsStateContext';
-import { MARKETS } from "@helpers/markets";
+import { queryWhitelistedSupply } from '@helpers/institutionalWhitelistedSupply';
+import { getLatestMarketSummaryEndpoint } from '@helpers/urls';
 import { useMarketsOverviewState } from '@pages/markets/hooks/useMarketsOverviewState';
 import { StateType } from '@types';
 
+import { rest, server } from '../../../../handlers/server';
+import mockMarketListResponse from '../../../mocks/mockMarketListResponse.json';
+
+// The hook reads each institutional market's whitelisted supply over RPC. The tests answer for it,
+// so that no request leaves the test.
+jest.mock('@helpers/institutionalWhitelistedSupply', () => ({
+  ...jest.requireActual('@helpers/institutionalWhitelistedSupply'),
+  queryWhitelistedSupply: jest.fn(),
+}));
+
+const mockQueryWhitelistedSupply = queryWhitelistedSupply as jest.Mock;
+
+// The market list and the latest summaries come from the summary MSW serves. Rewards are loaded without a COMP
+// price, so the mainnet USDC rewards override only adds its rewards asset symbol
 const Provider = ({ children }: { children: ReactNode }) => {
   const queryClient = new QueryClient();
 
@@ -20,14 +35,11 @@ const Provider = ({ children }: { children: ReactNode }) => {
 };
 
 describe('useMarketsOverview', () => {
-  const initialMarkets = v8.deserialize(v8.serialize(MARKETS));
-  
-  beforeAll(() => {
-    for (const a of MARKETS) {
-      delete a.rewardsOverwrite;
-    }
+  beforeEach(() => {
+    mockQueryWhitelistedSupply.mockReset();
+    mockQueryWhitelistedSupply.mockResolvedValue(undefined);
   });
-  
+
   test('should return loading state', () => {
     const { result } = renderHook(() => useMarketsOverviewState(), { wrapper: Provider });
     expect(result.current).toEqual([StateType.Loading]);
@@ -231,9 +243,12 @@ describe('useMarketsOverview', () => {
                 address: '0xc3d688B66703497DAA19211EEdff47f25384cdc3',
               },
               date: '2023-09-07',
+              isRewardsLoading: false,
+              rewardsAssetSymbol: 'COMP',
               supplyAPR: 30836040536016000n,
               supplyRewardsAPR: 0n,
-              isRewardsLoading: false,
+              status: 'success',
+              errorCollateralSymbols: [],
               timestamp: 1694099375,
               totalBorrowValue: 28502368452920876n,
               totalCollateralValue: 53514681927004113n,
@@ -249,9 +264,11 @@ describe('useMarketsOverview', () => {
                 address: '0xA17581A9E3356d9A858b789D68B4d866e593aE94',
               },
               date: '2023-09-07',
+              isRewardsLoading: false,
               supplyAPR: 18374010062832000n,
               supplyRewardsAPR: 0n,
-              isRewardsLoading: false,
+              status: 'success',
+              errorCollateralSymbols: [],
               timestamp: 1694099351,
               totalBorrowValue: 3852450502826696n,
               totalCollateralValue: 5071775730806631n,
@@ -267,9 +284,11 @@ describe('useMarketsOverview', () => {
                 address: '0xF25212E676D1F7F89Cd72fFEe66158f541246445',
               },
               date: '2023-09-07',
+              isRewardsLoading: false,
               supplyAPR: 24735211142400000n,
               supplyRewardsAPR: 0n,
-              isRewardsLoading: false,
+              status: 'success',
+              errorCollateralSymbols: [],
               timestamp: 1694099375,
               totalBorrowValue: 1772672815086393n,
               totalCollateralValue: 3307331296344870n,
@@ -285,9 +304,11 @@ describe('useMarketsOverview', () => {
                 address: '0xA5EDBDD9646f8dFF606d7448e414884C7d905dCA',
               },
               date: '2023-09-07',
+              isRewardsLoading: false,
               supplyAPR: 31191015428496000n,
               supplyRewardsAPR: 0n,
-              isRewardsLoading: false,
+              status: 'success',
+              errorCollateralSymbols: [],
               timestamp: 1694099377,
               totalBorrowValue: 328125763640274n,
               totalCollateralValue: 810090339504329n,
@@ -303,9 +324,11 @@ describe('useMarketsOverview', () => {
                 address: '0x9c4ec768c28520B50860ea7a15bd7213a9fF58bf',
               },
               date: '2023-09-07',
+              isRewardsLoading: false,
               supplyAPR: 4029747879312000n,
               supplyRewardsAPR: 0n,
-              isRewardsLoading: false,
+              status: 'success',
+              errorCollateralSymbols: [],
               timestamp: 1694099357,
               totalBorrowValue: 39063581432039n,
               totalCollateralValue: 89935764341405n,
@@ -321,9 +344,11 @@ describe('useMarketsOverview', () => {
                 address: '0x46e6b214b524310239732D51387075E0e70970bf',
               },
               date: '2023-09-07',
+              isRewardsLoading: false,
               supplyAPR: 6306070443552000n,
               supplyRewardsAPR: 0n,
-              isRewardsLoading: false,
+              status: 'success',
+              errorCollateralSymbols: [],
               timestamp: 1694099345,
               totalBorrowValue: 141514294509716n,
               totalCollateralValue: 174554019184166n,
@@ -339,9 +364,11 @@ describe('useMarketsOverview', () => {
                 address: '0x9c4ec768c28520B50860ea7a15bd7213a9fF58bf',
               },
               date: '2023-09-07',
+              isRewardsLoading: false,
               supplyAPR: 15423450057648000n,
               supplyRewardsAPR: 0n,
-              isRewardsLoading: false,
+              status: 'success',
+              errorCollateralSymbols: [],
               timestamp: 1694099357,
               totalBorrowValue: 590761320826590n,
               totalCollateralValue: 1059542673866321n,
@@ -354,8 +381,46 @@ describe('useMarketsOverview', () => {
       ])
     );
   });
-  
-  afterAll(() => {
-    MARKETS.splice(0, MARKETS.length, ...initialMarkets);
+
+  test('publishes the boosted rate computed from the whitelisted supply it read', async () => {
+    const institutionalEntry = mockMarketListResponse.find((entry) => entry.is_institutional);
+    if (institutionalEntry === undefined) {
+      throw new Error('Expected an institutional market in the mock market list');
+    }
+    // $4M of USDC is whitelisted: 2,000 a day over 4M is 18.25%
+    mockQueryWhitelistedSupply.mockResolvedValue({ whitelistedSupply: 4_000_000_000_000n, baseScale: 1_000_000n });
+    server.use(
+      rest.get(getLatestMarketSummaryEndpoint(), (_req, res, ctx) =>
+        res(
+          ctx.status(200),
+          ctx.json([
+            {
+              ...institutionalEntry,
+              borrow_apr: '0.03',
+              supply_apr: '0.02',
+              total_borrow_value: '5000000',
+              total_supply_value: '10000000',
+              total_collateral_value: '12000000',
+              utilization: '500000000000000000',
+              base_usd_price: '1',
+              collateral_asset_symbols: [],
+              timestamp: 1694099357,
+              date: '2023-09-07',
+            },
+          ])
+        )
+      )
+    );
+
+    const { result } = renderHook(() => useMarketsOverviewState(), { wrapper: Provider });
+
+    await waitFor(() => expect(result.current[0]).toBe(StateType.Hydrated));
+
+    const [, state] = result.current;
+    expect(state?.latestMarketSummaries[0].supplyRewardsAPR).toEqual(1825n * 10n ** 14n);
+    expect(mockQueryWhitelistedSupply).toHaveBeenCalledWith(
+      CHAINS[institutionalEntry.chain_id].url,
+      expect.objectContaining({ institutional: true, marketAddress: getAddress(institutionalEntry.comet.address) })
+    );
   });
 });

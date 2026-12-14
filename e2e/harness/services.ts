@@ -75,7 +75,7 @@ import { startRpcProxy } from './rpcProxy';
 import { cleanUpSynchronously, recoverKilledRuns, type ProcessRecord, type RecordedAnvil } from './runRecords';
 import { startScreeningStub } from './screeningStub';
 import { findSecrets, outputsUnder, registerSecret, registerSecretPattern } from './secrets';
-import { v3ApiReadPrefixes, v3ApiUrl } from './settings';
+import { v3Api, v3ApiReadPrefixes } from './settings';
 import { makeCertificate, trustHarnessCertificate } from './tls';
 import {
   buildProduction,
@@ -164,7 +164,7 @@ export type Manifest = {
   };
   /** The browser makes no TLS connection: the egress route fetches its requests in Node, which trusts `certPath`. */
   tls: { mode: 'node-trusts-harness-certificate'; certPath: string; spkiHash: string };
-  v3Api: { url: string; label: string } | { url: null; label: string };
+  v3Api: { url: string; label: string };
   contracts: { usdc: string; cometUsdc: string; usdcImplementation: string };
   privateDir: string;
   tokenFile: string;
@@ -620,11 +620,8 @@ export async function startServices({
     // 5. Production builds, before the dev server sets NODE_ENV=development for the rest of the run.
     const removedViteVariables = removeViteVariables();
     const envDir = emptyEnvDir(directory);
-    const apiUrl = v3ApiUrl();
-    const baseEnvironment = {
-      VITE_V3_RPC_PROVIDER_HOST: rpcProxy.host,
-      ...(apiUrl === undefined ? {} : { VITE_V3_API_HOST: apiUrl }),
-    };
+    const api = v3Api();
+    const baseEnvironment = { VITE_V3_RPC_PROVIDER_HOST: rpcProxy.host, VITE_V3_API_HOST: api.url };
     let production: Manifest['production'];
     if (skipProduction !== undefined) {
       production = { isSkipped: true, reason: skipProduction };
@@ -704,7 +701,7 @@ export async function startServices({
       hmrOrigin: dev.hmrOrigin,
       rpcProxyOrigin: rpcProxy.url,
       screeningOrigin: screening.origin,
-      readOnly: v3ApiReadPrefixes(apiUrl ?? null),
+      readOnly: v3ApiReadPrefixes(api.url),
       forwarded: () => rpcProxy.stats.lanes.get('0') ?? 0,
       runDir,
     });
@@ -782,10 +779,7 @@ export async function startServices({
         },
       },
       tls: { mode: tlsMode.mode, certPath: certificate.certPath, spkiHash: certificate.spkiHash },
-      v3Api:
-        apiUrl === undefined
-          ? { url: null, label: 'not configured: no display uses production API data' }
-          : { url: apiUrl, label: 'production v3 API data, not fork state' },
+      v3Api: api,
       contracts: { usdc: USDC, cometUsdc: COMET_USDC, usdcImplementation },
       privateDir: directory,
       tokenFile,
