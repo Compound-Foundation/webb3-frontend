@@ -37,7 +37,7 @@ const MarketSelector = () => {
 
   if (marketsStateType === StateType.Loading && marketsState.loadFailed) {
     return (
-      <div className="header__pill-dropdown market-selector">
+      <div className="header__pill-dropdown market-selector market-selector--unavailable">
         <label className="label label--secondary market-selector__unavailable-label market-selector__unavailable-label-container">
           {MARKETS_UNAVAILABLE}
         </label>

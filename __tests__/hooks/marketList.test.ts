@@ -101,17 +101,16 @@ describe('summaryToMarkets', () => {
     });
   });
 
-  test('applies rewards overrides to mainnet USDC, WETH and USDT only', () => {
+  test('applies rewards overrides to mainnet USDC and USDT only', () => {
     const withRewards = withoutV2.filter((market) => market.rewardsOverwrite !== undefined);
     expect(withRewards.map((market) => market.marketAddress)).toEqual([
       LEGACY_ADDRESSES.mainnetUSDC.comet,
-      LEGACY_ADDRESSES.mainnetWETH.comet,
       LEGACY_ADDRESSES.mainnetUSDT.comet,
     ]);
     expect(withRewards[1].rewardsOverwrite).toEqual({
       rewardsAssetSymbol: 'COMP',
-      supplyCompPerDay: 10n * 10n ** 18n,
-      borrowCompPerDay: 20n * 10n ** 18n,
+      supplyCompPerDay: 30n * 10n ** 18n,
+      borrowCompPerDay: 18n * 10n ** 18n,
     });
   });
 

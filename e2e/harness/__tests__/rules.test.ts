@@ -5,7 +5,7 @@
 import { BASE_INDEX_SCALE, presentValueOf, principalAfterSupply, principalAfterWithdraw } from '../contracts';
 import { allows, isAllowed, withLaneHeader, withoutQuery } from '../egress';
 import { LANE_HEADER } from '../laneHeader';
-import { v3ApiUrl } from '../settings';
+import { v3ApiReadPrefixes, v3ApiUrl } from '../settings';
 
 describe('the fork lane header', () => {
   const lane = { origins: new Set(['https://127.0.0.1:6000', 'http://127.0.0.1:7000']), value: '2' };
@@ -69,11 +69,31 @@ describe('egress', () => {
   });
 });
 
-describe('the optional v3 API URL', () => {
-  test('accepts a public, credential-free HTTPS base URL', () => {
-    expect(v3ApiUrl({})).toBeUndefined();
+describe('the v3 API URL', () => {
+  test('defaults to the production v3 API when BROWSER_TEST_V3_API_URL is unset or empty', () => {
+    expect(v3ApiUrl({})).toBe('https://v3-api.compound.xyz');
+    expect(v3ApiUrl({ BROWSER_TEST_V3_API_URL: '' })).toBe('https://v3-api.compound.xyz');
+  });
+
+  test('accepts a public, credential-free HTTPS base URL in place of the default, with its path', () => {
     expect(v3ApiUrl({ BROWSER_TEST_V3_API_URL: 'https://v3-api.compound.finance/' })).toBe(
       'https://v3-api.compound.finance'
+    );
+    expect(v3ApiUrl({ BROWSER_TEST_V3_API_URL: 'https://api.example.com/v3/' })).toBe('https://api.example.com/v3');
+  });
+
+  test('gives the browser read-only prefixes for the default URL', () => {
+    expect(v3ApiReadPrefixes(v3ApiUrl({}))).toEqual([
+      'https://v3-api.compound.xyz/market',
+      'https://v3-api.compound.xyz/governance',
+      'https://v3-api.compound.xyz/account',
+      'https://v3-api.compound.xyz/legacy',
+    ]);
+  });
+
+  test('refuses a value that is not a URL', () => {
+    expect(() => v3ApiUrl({ BROWSER_TEST_V3_API_URL: 'v3-api.example.com' })).toThrow(
+      'BROWSER_TEST_V3_API_URL is not a URL.'
     );
   });
 

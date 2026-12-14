@@ -1,7 +1,9 @@
 // AC8 and AC9: the harness's own boundaries.
 //
-// - The browser reaches only the app, the RPC proxy and the screening stub. The raw anvil fork, the upstream
-//   proxy, the wallet server, the lane server and every other host are blocked, over HTTP and WebSocket.
+// - The browser reaches only the app, the RPC proxy and the screening stub, and GET or HEAD under the v3 API
+//   paths the app reads. The raw anvil fork, the upstream proxy, the wallet server, the lane server and every
+//   other host are blocked, over HTTP and WebSocket.
+// - Every app build gets the v3 API URL: production by default, or `BROWSER_TEST_V3_API_URL`.
 // - The app's reads reach the worker's own fork lane, whatever lane header the page sends.
 // - The RPC proxy refuses every write and administrative method on every route.
 // - The wallet binding answers only the app's top frame, and only provider calls and the events poll.
@@ -21,6 +23,7 @@ import { connectAccount, expect, openApp, providerRequest, selectedAccount, test
 import type { LaneInfo } from '../harness/forkLanes';
 import { BINDING_NAME } from '../harness/injectedProvider';
 import { LANE_HEADER } from '../harness/laneHeader';
+import { v3ApiUrl } from '../harness/settings';
 
 const FAKE_TOKEN = 'not-the-run-token';
 
@@ -119,7 +122,7 @@ function listeningAddresses(pid: number): string[] {
 }
 
 test.describe('harness boundaries', { tag: ['@AC8', '@AC9'] }, () => {
-  test('the browser cannot reach the fork, the upstream proxy, the wallet server, the lane server or any other host', async ({
+  test('the browser cannot reach the fork, the upstream proxy, the wallet server, the lane server or hosts outside the allowlist', async ({
     page,
     manifest,
     blocked,
@@ -184,6 +187,18 @@ test.describe('harness boundaries', { tag: ['@AC8', '@AC9'] }, () => {
         'websocket wss://example.com/',
       ])
     );
+  });
+
+  test('the dev server and production builds use the configured v3 API URL', async ({ manifest }) => {
+    const apiUrl = v3ApiUrl();
+    expect(manifest.v3Api.url).toBe(apiUrl);
+    expect(manifest.app.environment.VITE_V3_API_HOST).toBe(apiUrl);
+    if (!manifest.production.isSkipped) {
+      const { missingEndpoint, allowed, developmentNodeEnv } = manifest.production;
+      for (const build of [missingEndpoint, allowed, developmentNodeEnv]) {
+        expect(build.environment.VITE_V3_API_HOST).toBe(apiUrl);
+      }
+    }
   });
 
   test('no worker starts in a harness page or frame, so no worker reaches a denied server or raw anvil', async ({
@@ -459,7 +474,7 @@ test.describe('harness boundaries', { tag: ['@AC8', '@AC9'] }, () => {
   test('egress checks every redirect hop, and allows only GET and HEAD under a read-only prefix', async ({
     browser,
   }) => {
-    // A denied loopback origin, except for its read-only `/v3/market` prefix, as the optional v3 API has.
+    // A denied loopback origin, except for its read-only `/v3/market` prefix, as the v3 API has.
     const denied = await recordingServer();
     const allowed = await recordingServer((url) => {
       if (url === '/to-denied') return { status: 302, location: `${denied.origin}/forbidden` };
