@@ -118,7 +118,7 @@ export function useWriteCometState(web3: Web3, addTransaction: AddTransaction): 
 
         addTransaction(operatorAddress, description, comet.allow, estimatedGas, comet.estimateGas.allow, [
           operatorAddress,
-          allow.toString(),
+          allow,
         ]);
       }
     },
