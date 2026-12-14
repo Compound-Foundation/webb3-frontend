@@ -25,12 +25,12 @@ export default {
         },
       },
     ],
-    // react-router 8+ and its cookie-es dependency ship ESM-only, so they
-    // must be compiled to CJS for jest
-    'node_modules/(react-router|cookie-es)/.+\\.m?js$':
+    // react-router 8+ and its cookie-es and @remix-run/route-pattern
+    // dependencies ship ESM-only, so they must be compiled to CJS for jest
+    'node_modules/(react-router|cookie-es|@remix-run/route-pattern)/.+\\.m?js$':
       '<rootDir>/scripts/jest-react-router-transform.cjs',
   },
-  transformIgnorePatterns: ['<rootDir>/node_modules/(?!(msw|react-router|cookie-es)/)'],
+  transformIgnorePatterns: ['<rootDir>/node_modules/(?!(msw|react-router|cookie-es|@remix-run/route-pattern)/)'],
   setupFilesAfterEnv: ['<rootDir>/setup.jest.ts', '<rootDir>/setupTests.ts'],
   // .claude/ holds Claude Code worktrees (checkouts of other branches) whose test files must not run here.
   // e2e/specs/ holds the Playwright browser suite, which runs with `yarn test:browser`, not Jest.

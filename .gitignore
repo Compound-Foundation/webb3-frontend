@@ -53,3 +53,6 @@ yarn-error.log*
 src/helpers/cache
 src/helpers/sleuth/out/CometQuery.sol/*
 !src/helpers/sleuth/out/CometQuery.sol/CometQuery.json
+src/helpers/sleuth/out/WhitelistedSupplyQuery.sol/*
+!src/helpers/sleuth/out/WhitelistedSupplyQuery.sol/WhitelistedSupplyQuery.json
+src/helpers/sleuth/out/build-info
