@@ -55,7 +55,12 @@ export function useMarketsState(web3: Web3, marketState: MarketDataState): Marke
       if (new URLSearchParams(location.search).has('mock')) {
         state = getMockMarketState();
       } else {
-        state = await getState(web3.read.provider, marketState[1], rewardsState);
+        try {
+          state = await getState(web3.read.provider, marketState[1], rewardsState);
+        } catch (e) {
+          console.error('Error fetching market state: ', e);
+          return;
+        }
       }
 
       // Only update state if chainId has not changed since the start of this callback

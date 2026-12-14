@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
-import { ContractFunctionRevertedError } from 'viem';
+import { ContractFunctionRevertedError, HttpRequestError } from 'viem';
 
 import RewardsStateContext from '@contexts/RewardsStateContext';
 import { Web3 } from '@contexts/Web3Context';
@@ -180,5 +180,29 @@ describe('useMarketsState collaterals', () => {
       [COLLATERAL_A, 3n, 5n, 7n],
       [COLLATERAL_B, 4n, 6n, 0n],
     ]);
+  });
+
+  test.each([
+    ['getPrice', '0xfeeda'],
+    ['getCollateralReserves', COLLATERAL_A],
+  ])('does not hydrate with a 0 when a collateral %s read fails without a revert', async (functionName, arg) => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failure = new HttpRequestError({ url: 'https://rpc.test' });
+    mockReadContract.mockImplementation((read: Read) => {
+      if (read.functionName === functionName && read.args?.[0] === arg) {
+        return Promise.reject(failure);
+      }
+      if (read.functionName === 'totalsCollateral') return Promise.resolve([5n, 0n]);
+      return readFromMockReads(read);
+    });
+    const state: MarketDataState = [
+      StateType.Hydrated,
+      { ...market, collateralAssets: [collateral(COLLATERAL_A, '0xfeeda')] },
+    ];
+
+    const { result } = renderHook(() => useMarketsState(web3, state), { wrapper: Wrapper });
+
+    await waitFor(() => expect(console.error).toHaveBeenCalledWith('Error fetching market state: ', failure));
+    expect(result.current).toEqual([StateType.Loading]);
   });
 });
