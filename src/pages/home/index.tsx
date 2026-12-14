@@ -101,6 +101,7 @@ import {
 
 import ActionModal from './components/ActionModal';
 import AssetRow from './components/AssetRow';
+import InactiveMarketBanner from './components/InactiveMarketBanner';
 import InstitutionalBanner from './components/InstitutionalBanner';
 import Masthead, { MastheadNotice, MastheadState } from './components/Masthead';
 import PositionCard, { PositionCardState } from './components/PositionCard';
@@ -679,6 +680,7 @@ const Home = ({
   const wrapperAddress = lendingRoute.kind === 'wrapped' ? lendingRoute.market?.wrapperAddress : undefined;
   const isWrapperTransaction = (transaction: Transaction) =>
     wrapperAddress !== undefined && transaction.key.toLowerCase() === wrapperAddress.toLowerCase();
+  let hasPositions = false;
 
   const whitelistStatus = institutionalWhitelistStatus(web3.read.account);
 
@@ -812,6 +814,9 @@ const Home = ({
         },
       };
     }
+    if (market.isInactive) {
+      actionRules.isMarketInactive = true;
+    }
     const wrappedValue = wrappedPosition?.grossAssets ?? 0n;
     // The dashboard's base asset: the Comet one, with the wrapped value added to a supply. A direct
     // borrow is shown as it is, and the wrapped value beneath it.
@@ -845,6 +850,9 @@ const Home = ({
       ) ||
       // A kept callback writes through the session it was made in, whatever the live balances allow.
       !isSameWalletSession(walletSession, liveWalletSession.current);
+
+    const isUtilizationHigh = BigInt(market.utilization ?? 0) >= 9n * 10n ** 17n;
+    hasPositions = baseAsset.balance !== 0n || collateralAssets.some((asset) => asset.balance > 0n);
 
     const actions = getActions(baseAsset, collateralAssets, rewards);
     // The same queue against the Comet base asset, which the direct actions are submitted with.
@@ -1492,6 +1500,7 @@ const Home = ({
         earnAPR,
         earnRewardsAPR: supplyIncentives.earnRewardsAPR,
         isInstitutional: supplyIncentives.isInstitutional ?? false,
+        isInactive: market.isInactive,
         institutionalWhitelistStatus: whitelistStatus,
         liquidationCapacity,
         liquidationCapacityPost: updatedDataPostActions.liquidationCapacity,
@@ -1680,6 +1689,8 @@ const Home = ({
               pendingAction: pendingActionOrUndefined,
               transaction: blockingTransaction,
               isCollateralError: hasCollateralError(token),
+              isMarketInactive: market.isInactive,
+              isUtilizationHigh,
               unwrappedAssetSupplyAction: stEthWrapSupplyAction,
               onDripClicked: () => {
                 if (isFromEarlierVisit()) return;
@@ -1742,6 +1753,8 @@ const Home = ({
               pendingAction: pendingActionOrUndefined,
               transaction: blockingTransaction,
               isCollateralError: hasCollateralError(token),
+              isMarketInactive: market.isInactive,
+              isUtilizationHigh,
               wrappedAsset: matchingWrappedAsset,
               onCancelClicked: () => {
                 if (isFromEarlierVisit() || isQueueLocked()) return;
@@ -1774,6 +1787,7 @@ const Home = ({
     <div className="page home">
       <ActionModal isBulkerAllowed={isBulkerAllowed} state={actionModalState} transactions={transactions} />
       <InstitutionalBanner market={selectedMarket[1]} />
+      {selected?.isInactive && cometState !== StateType.Loading && !hasPositions && <InactiveMarketBanner />}
       <Masthead state={mastheadState} />
       <div className="home__content grid-container">
         <div className="home__assets grid-column--7">
