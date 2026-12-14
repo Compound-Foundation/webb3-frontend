@@ -191,7 +191,7 @@ const Extension = ({
     } else {
       setExtensionState(undefined);
     }
-  }, [web3.write.account, extension, operator, timer]);
+  }, [web3.write.account, extension, operator, selectedMarket, timer]);
 
   if (extension === undefined) {
     return (
