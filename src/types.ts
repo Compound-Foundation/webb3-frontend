@@ -383,6 +383,8 @@ export type LatestMarketSummaryResponse = {
 };
 
 export type MarketData = {
+  // Only the local V2 entry omits this flag.
+  hasPinnedDeployment?: boolean;
   baseAsset: BaseAssetConfig;
   chainInformation: ChainInformation;
   iconPair: [string, string];
@@ -481,6 +483,7 @@ export type MarketDataState = MarketDataLoading | MarketDataHydrated;
 
 export type SelectedMarketData = {
   selectedMarket: MarketDataState;
+  readOnlyMarket?: MarketData | MarketDataLoaded;
   selectMarket: (market: MarketData, switchWriteNetwork?: boolean) => void;
   selectMarketByAddress: (chainId: number, comet: string, switchWriteNetwork?: boolean) => void;
 };
