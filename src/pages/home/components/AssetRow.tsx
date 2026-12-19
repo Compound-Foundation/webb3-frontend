@@ -6,7 +6,7 @@ import Tooltip from '@components/Tooltip';
 import AssetTooltipContent from '@components/Tooltips/AssetTooltipContent';
 import UnwrappedAssetTooltipContent from '@components/Tooltips/UnwrappedAssetTooltipContent';
 import { useCurrencyContext } from '@contexts/CurrencyContext';
-import { displayTextForActionType } from '@helpers/actions';
+import { displayTextForActionType, OVER_BORROW_CAPACITY } from '@helpers/actions';
 import { assetIconForAssetSymbol } from '@helpers/assets';
 import { formatTokenBalance, PRICE_PRECISION, getTokenValue, formatValue, displayValue } from '@helpers/numbers';
 import {
@@ -35,6 +35,8 @@ type AssetRowHydrated = [
     unwrappedAssetSupplyAction?: Action;
     wrappedAsset?: TokenWithAccountState;
     isCollateralError: boolean;
+    isDeprecated?: boolean;
+    isOverBorrowCapacity?: boolean;
     onCancelClicked: () => void;
     onEditClicked: () => void;
     onSupplyClicked: () => void;
@@ -130,15 +132,18 @@ function getFormattedState(state: AssetRowNoWallet | AssetRowHydrated, currency:
     pendingAction,
     transaction,
     unwrappedAssetSupplyAction,
+    isDeprecated,
+    isOverBorrowCapacity,
     onCancelClicked,
     onEditClicked,
     onSupplyClicked,
     onWithdrawClicked,
     onDripClicked,
   } = state[1];
-  const { decimals, price, balance, walletBalance } = asset as TokenWithAccountState;
+  const { decimals, price, balance, walletBalance, supplyCap } = asset as TokenWithAccountState;
   const assetRowModifier =
-    (pendingAction !== undefined ? ` asset-row--active` : '') + (isCollateralError ? ' asset-row--error' : '');
+    (pendingAction !== undefined ? ` asset-row--active` : '') +
+    (isCollateralError || isDeprecated ? ' asset-row--error' : '');
   const formattedWalletBalance = (
     <p className="L2 meta">&nbsp;•&nbsp;{formatValue(decimals, walletBalance)} in wallet</p>
   );
@@ -208,20 +213,28 @@ function getFormattedState(state: AssetRowNoWallet | AssetRowHydrated, currency:
             onSupplyClicked();
           }}
           className={`button${supplyButtonModifier}`}
-          disabled={walletBalance === 0n || transaction !== undefined || isCollateralError}
+          disabled={
+            walletBalance === 0n || transaction !== undefined || isCollateralError || isDeprecated || supplyCap === 0n
+          }
         >
           <Plus />
           <span className={supplyButtonTextClass}>Supply</span>
         </button>
         {onWithdrawClicked && (
-          <button
-            onClick={() => onWithdrawClicked()}
-            className="button button--circle"
-            disabled={balanceToUse === 0n || transaction !== undefined || isCollateralError}
+          <Tooltip
+            content={<span className="asset-row__tooltip-text">{OVER_BORROW_CAPACITY}</span>}
+            width={214}
+            disabled={!isOverBorrowCapacity}
           >
-            <Minus />
-            <span className="mobile-only">Withdraw</span>
-          </button>
+            <button
+              onClick={() => onWithdrawClicked()}
+              className="button button--circle"
+              disabled={balanceToUse === 0n || transaction !== undefined || isCollateralError || isOverBorrowCapacity}
+            >
+              <Minus />
+              <span className="mobile-only">Withdraw</span>
+            </button>
+          </Tooltip>
         )}
       </>
     );
@@ -344,11 +357,13 @@ const AssetRow = ({ state }: AssetRowProps) => {
 
   const abbrSymbol = asset.symbol === 'wsuperOETHb' ? '...OETHb' : asset.symbol;
   const isCollateralError = state[1].isCollateralError === true;
+  const isDeprecated = state[0] === StateType.Hydrated && state[1].isDeprecated === true;
+  const isDimmed = isCollateralError || isDeprecated;
 
   const assetIcon = (
     <span
       className={`asset asset--${assetIconForAssetSymbol(asset.symbol)}${
-        isCollateralError ? ' asset-row__icon--disabled' : ''
+        isDimmed ? ' asset-row__icon--disabled' : ''
       }`}
       onClick={onIconClick}
     ></span>
@@ -389,11 +404,23 @@ const AssetRow = ({ state }: AssetRowProps) => {
                 </span>
               </Tooltip>
             </span>
+          ) : isDeprecated ? (
+            // Keeps the hover on the icon from also opening the asset details around it
+            <span className="asset-row__icon-container" onMouseOver={(e) => e.stopPropagation()}>
+              <Tooltip
+                content={<span className="asset-row__tooltip-text">{'Collateral deprecated. Withdrawals only.'}</span>}
+                width={154}
+                interactive={true}
+                yOffset={16}
+              >
+                <span className="asset-row__icon-container asset-row__icon-container--deprecated">{assetIcon}</span>
+              </Tooltip>
+            </span>
           ) : (
             assetIcon
           )}
           <div className="asset-row__info">
-            <p className={`body${isCollateralError ? ' text-color--3' : ''}`}>{asset.name}</p>
+            <p className={`body${isDimmed ? ' text-color--3' : ''}`}>{asset.name}</p>
             <div className="asset-row__info__details meta L2">
               {abbrSymbol}
               {displayWalletBalance}
