@@ -27,9 +27,30 @@ export type BlockedRequest = {
   timeoutMs?: number;
 };
 
-/** An explicit bundled-dev origin enables the compiler fallback gate. Other documents pass through. */
+/** A cached 200 GET/HEAD answer from a read-only origin (for example, the v3 API). */
+export type CachedReadOnlyResponse = {
+  status: number;
+  headers: Record<string, string>;
+  body: Buffer;
+};
+
+/** Per-worker in-memory cache and in-flight deduplication for unauthenticated 200 GET/HEAD read-only fetches. */
+export type ReadOnlyResponseCache = {
+  entries: Map<string, CachedReadOnlyResponse>;
+  inFlight: Map<string, Promise<CachedReadOnlyResponse | undefined>>;
+};
+
+export function createReadOnlyResponseCache(): ReadOnlyResponseCache {
+  return { entries: new Map(), inFlight: new Map() };
+}
+
+/**
+ * `bundledDev`: an explicit bundled-dev origin enables the compiler fallback gate.
+ * `readOnlyCache`: caches unauthenticated, redirect-free 200 GET/HEAD answers from `egress.readOnly` origins.
+ */
 export type EgressOptions = {
   bundledDev?: { origin: string; readinessTimeoutMs?: number };
+  readOnlyCache?: ReadOnlyResponseCache;
 };
 
 /**
@@ -216,6 +237,39 @@ function isCompilerFallback(html: string): boolean {
   );
 }
 
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'content-encoding',
+  'content-length',
+  'keep-alive',
+  'transfer-encoding',
+]);
+
+const isLoopbackHttpUrl = (url: string): boolean => {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
+  } catch {
+    return false;
+  }
+};
+
+const LOOPBACK_ECONNRESET_RETRIES = 2;
+const LOOPBACK_ECONNRESET_DELAY_MS = 30;
+
+const isConnectionResetError = (error: unknown): boolean =>
+  error instanceof Error && /ECONNRESET/.test(error.message);
+
+function cacheableHeaders(headers: Record<string, string>): Record<string, string> | undefined {
+  const result: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    const lower = name.toLowerCase();
+    if (lower === 'set-cookie') return undefined;
+    if (!HOP_BY_HOP_HEADERS.has(lower)) result[name] = value;
+  }
+  return result;
+}
+
 /**
  * Applies `egress` to `context`, and records each blocked request and redirect in `blocked`. Every request,
  * each redirect hop included, carries the lane header as `withLaneHeader` sets it for `lane`, or none.
@@ -228,6 +282,7 @@ export async function applyEgress(
   options: EgressOptions = {}
 ): Promise<void> {
   const bundledDev = options.bundledDev;
+  const readOnlyCache = options.readOnlyCache;
   const readinessTimeoutMs = bundledDev?.readinessTimeoutMs ?? COMPILER_READINESS_TIMEOUT_MS;
   if (bundledDev !== undefined) {
     const origin = new URL(bundledDev.origin);
@@ -261,8 +316,48 @@ export async function applyEgress(
       lane.origins.has(originOf(url) ?? '') ||
       Object.keys(request.headers()).some((name) => name.toLowerCase() === LANE_HEADER);
     let headers = withLaneHeader(isLaneChanged ? await request.allHeaders() : request.headers(), url, lane);
+    const isDocument = request.resourceType() === 'document';
+    const upperMethod = method.toUpperCase();
+    const requestHeaderNames = Object.keys(headers).map((name) => name.toLowerCase());
+    const hasCredentials = requestHeaderNames.includes('authorization') || requestHeaderNames.includes('cookie');
+    const requestOrigin = Object.entries(headers).find(([name]) => name.toLowerCase() === 'origin')?.[1] ?? '';
+    const cacheKey =
+      readOnlyCache !== undefined &&
+      !isLaneChanged &&
+      !hasCredentials &&
+      READ_METHODS.includes(upperMethod) &&
+      !isAllowed(url, egress.http) &&
+      isAllowed(url, egress.readOnly ?? new Set())
+        ? `${upperMethod} ${requestOrigin} ${url}`
+        : undefined;
+    const fulfillCached = (cached: CachedReadOnlyResponse) =>
+      route
+        .fulfill({
+          status: cached.status,
+          headers: isDocument ? withDocumentPolicy(cached.headers) : cached.headers,
+          body: cached.body,
+        })
+        .catch(() => undefined);
+    if (cacheKey !== undefined && readOnlyCache !== undefined) {
+      const hit = readOnlyCache.entries.get(cacheKey);
+      if (hit !== undefined) return fulfillCached(hit);
+      const pending = readOnlyCache.inFlight.get(cacheKey);
+      if (pending !== undefined) {
+        const resolved = await pending;
+        if (resolved !== undefined) return fulfillCached(resolved);
+      }
+    }
+    let finishInFlight: ((entry: CachedReadOnlyResponse | undefined) => void) | undefined;
+    if (cacheKey !== undefined && readOnlyCache !== undefined) {
+      const pending = new Promise<CachedReadOnlyResponse | undefined>((resolve) => {
+        finishInFlight = resolve;
+      });
+      readOnlyCache.inFlight.set(cacheKey, pending);
+    }
+    let settledCacheEntry: CachedReadOnlyResponse | undefined;
     let body: Buffer | undefined = request.postDataBuffer() ?? undefined;
     let isFirstFetch = true;
+    let resetRetries = 0;
     let readinessDeadline: number | undefined;
     const abortReadiness = () => {
       blocked.push({
@@ -274,70 +369,107 @@ export async function applyEgress(
       });
       return route.abort('timedout').catch(() => undefined);
     };
-    for (let redirects = 0; ; ) {
-      const remainingMs = readinessDeadline === undefined ? undefined : readinessDeadline - performance.now();
-      if (remainingMs !== undefined && remainingMs <= 0) return abortReadiness();
-      let response;
-      try {
-        // Only confirmed compiler fallbacks have a deadline. A held screening request keeps its existing lifetime.
-        const timeout = remainingMs === undefined ? 0 : Math.max(1, Math.ceil(remainingMs));
-        response = isFirstFetch
-          ? await route.fetch(isLaneChanged ? { headers, maxRedirects: 0, timeout } : { maxRedirects: 0, timeout })
-          : await context.request.fetch(url, { method, headers, data: body, maxRedirects: 0, timeout });
-        isFirstFetch = false;
-      } catch {
-        if (readinessDeadline !== undefined && performance.now() >= readinessDeadline) return abortReadiness();
-        // The page went away, or the server closed the connection.
-        return route.abort('failed').catch(() => undefined);
-      }
-      const location = response.headers()['location'];
-      if (response.status() < 300 || response.status() > 399 || location === undefined) {
-        const isDocument = request.resourceType() === 'document';
-        if (
-          bundledDev !== undefined &&
-          isDocument &&
-          method === 'GET' &&
-          originOf(url) === bundledDev.origin &&
-          response.status() === 200 &&
-          /^text\/html(?:\s*;|\s*$)/i.test(response.headers()['content-type'] ?? '')
-        ) {
-          try {
-            if (isCompilerFallback(await response.text())) {
-              readinessDeadline ??= performance.now() + readinessTimeoutMs;
-              // Playwright records the response body before disposal and retains the placeholder in its network trace.
-              await response.dispose();
-              if (request.frame().page().isClosed()) return route.abort('failed').catch(() => undefined);
-              const delayMs = Math.min(COMPILER_POLL_INTERVAL_MS, Math.max(0, readinessDeadline - performance.now()));
-              await new Promise((resolve) => setTimeout(resolve, delayMs));
-              if (request.frame().page().isClosed()) return route.abort('failed').catch(() => undefined);
-              // A poll starts a fresh redirect chain and uses the cookie jar updated by the preceding response.
-              redirects = 0;
-              headers = withLaneHeader(hopHeaders(headers, { isBodyDropped: false, isCrossOrigin: false }), url, lane);
-              continue;
-            }
-          } catch {
-            return route.abort('failed').catch(() => undefined);
+    try {
+      for (let redirects = 0; ; ) {
+        const remainingMs = readinessDeadline === undefined ? undefined : readinessDeadline - performance.now();
+        if (remainingMs !== undefined && remainingMs <= 0) return abortReadiness();
+        let response;
+        try {
+          // Only confirmed compiler fallbacks have a deadline. A held screening request keeps its existing lifetime.
+          const timeout = remainingMs === undefined ? 0 : Math.max(1, Math.ceil(remainingMs));
+          response = isFirstFetch
+            ? await route.fetch(isLaneChanged ? { headers, maxRedirects: 0, timeout } : { maxRedirects: 0, timeout })
+            : await context.request.fetch(url, { method, headers, data: body, maxRedirects: 0, timeout });
+          isFirstFetch = false;
+        } catch (error) {
+          if (readinessDeadline !== undefined && performance.now() >= readinessDeadline) return abortReadiness();
+          // Unbundled dev bursts hundreds of parallel module GETs against loopback, which can transiently
+          // overflow macOS's TCP listen backlog (ECONNRESET). Retry idempotent loopback GET/HEAD twice.
+          if (
+            isFirstFetch &&
+            resetRetries < LOOPBACK_ECONNRESET_RETRIES &&
+            READ_METHODS.includes(upperMethod) &&
+            isLoopbackHttpUrl(url) &&
+            isConnectionResetError(error) &&
+            !request.frame().page().isClosed()
+          ) {
+            resetRetries += 1;
+            await new Promise((resolve) => setTimeout(resolve, LOOPBACK_ECONNRESET_DELAY_MS * resetRetries));
+            if (!request.frame().page().isClosed()) continue;
           }
+          // The page went away, or the server closed the connection.
+          return route.abort('failed').catch(() => undefined);
         }
-        return route
-          .fulfill({ response, headers: isDocument ? withDocumentPolicy(response.headers()) : undefined })
-          .catch(() => undefined);
+        const location = response.headers()['location'];
+        if (response.status() < 300 || response.status() > 399 || location === undefined) {
+          if (
+            bundledDev !== undefined &&
+            isDocument &&
+            method === 'GET' &&
+            originOf(url) === bundledDev.origin &&
+            response.status() === 200 &&
+            /^text\/html(?:\s*;|\s*$)/i.test(response.headers()['content-type'] ?? '')
+          ) {
+            try {
+              if (isCompilerFallback(await response.text())) {
+                readinessDeadline ??= performance.now() + readinessTimeoutMs;
+                // Playwright records the response body before disposal and retains the placeholder in its network trace.
+                await response.dispose();
+                if (request.frame().page().isClosed()) return route.abort('failed').catch(() => undefined);
+                const delayMs = Math.min(COMPILER_POLL_INTERVAL_MS, Math.max(0, readinessDeadline - performance.now()));
+                await new Promise((resolve) => setTimeout(resolve, delayMs));
+                if (request.frame().page().isClosed()) return route.abort('failed').catch(() => undefined);
+                // A poll starts a fresh redirect chain and uses the cookie jar updated by the preceding response.
+                redirects = 0;
+                headers = withLaneHeader(hopHeaders(headers, { isBodyDropped: false, isCrossOrigin: false }), url, lane);
+                continue;
+              }
+            } catch {
+              return route.abort('failed').catch(() => undefined);
+            }
+          }
+          if (cacheKey !== undefined && readOnlyCache !== undefined && redirects === 0 && response.status() === 200) {
+            const hasSetCookie = response
+              .headersArray()
+              .some((header) => header.name.toLowerCase() === 'set-cookie');
+            const cleanedHeaders = hasSetCookie ? undefined : cacheableHeaders(response.headers());
+            if (cleanedHeaders !== undefined) {
+              try {
+                const cachedBody = upperMethod === 'HEAD' ? Buffer.alloc(0) : await response.body();
+                await response.dispose();
+                settledCacheEntry = { status: 200, headers: cleanedHeaders, body: cachedBody };
+                readOnlyCache.entries.set(cacheKey, settledCacheEntry);
+                return fulfillCached(settledCacheEntry);
+              } catch {
+                return route.abort('failed').catch(() => undefined);
+              }
+            }
+          }
+          return route
+            .fulfill({ response, headers: isDocument ? withDocumentPolicy(response.headers()) : undefined })
+            .catch(() => undefined);
+        }
+        const next = new URL(location, url).href;
+        const hop = redirectedRequest(response.status(), method);
+        if (redirects >= MAX_REDIRECTS || !allows(egress, next, hop.method)) {
+          blocked.push({ kind: 'redirect', url: withoutQuery(next), from: withoutQuery(url), method: hop.method });
+          return route.abort('blockedbyclient').catch(() => undefined);
+        }
+        headers = withLaneHeader(
+          hopHeaders(headers, { isBodyDropped: hop.isBodyDropped, isCrossOrigin: originOf(next) !== originOf(url) }),
+          next,
+          lane
+        );
+        if (hop.isBodyDropped) body = undefined;
+        method = hop.method;
+        url = next;
+        redirects += 1;
       }
-      const next = new URL(location, url).href;
-      const hop = redirectedRequest(response.status(), method);
-      if (redirects >= MAX_REDIRECTS || !allows(egress, next, hop.method)) {
-        blocked.push({ kind: 'redirect', url: withoutQuery(next), from: withoutQuery(url), method: hop.method });
-        return route.abort('blockedbyclient').catch(() => undefined);
+    } finally {
+      if (cacheKey !== undefined && readOnlyCache !== undefined && finishInFlight !== undefined) {
+        readOnlyCache.inFlight.delete(cacheKey);
+        finishInFlight(settledCacheEntry);
       }
-      headers = withLaneHeader(
-        hopHeaders(headers, { isBodyDropped: hop.isBodyDropped, isCrossOrigin: originOf(next) !== originOf(url) }),
-        next,
-        lane
-      );
-      if (hop.isBodyDropped) body = undefined;
-      method = hop.method;
-      url = next;
-      redirects += 1;
     }
   });
   await context.routeWebSocket(/.*/, (webSocket) => {

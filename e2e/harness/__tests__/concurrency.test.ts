@@ -3,6 +3,7 @@
  */
 // The choice of how many Playwright workers, each with its own fork lane, a run of the browser suite uses.
 import {
+  BUNDLED_DEV_MAX_WORKERS,
   cgroupLimits,
   CPUS_PER_WORKER,
   DEFAULT_MAX_WORKERS,
@@ -85,6 +86,20 @@ describe('the estimate', () => {
     expect(selectWorkers({ ...ROOMY, cache: 'off' }, {}).workers).toBe(PUBLIC_COLD_MAX_WORKERS);
     // A private endpoint, or a warm cache, has the default maximum.
     expect(selectWorkers({ ...ROOMY, cache: 'cold', upstream: 'private' }, {}).workers).toBe(DEFAULT_MAX_WORKERS);
+  });
+
+  test('raises the automatic maximum under BROWSER_TEST_BUNDLED_DEV=1 while respecting CPU and cold-cache limits', () => {
+    // 16 CPUs at 90 % idle allow floor((14.4 - 2) / 2) = 6 workers, below the bundled-dev cap of 8.
+    const bundled16 = selectWorkers(ROOMY, { BROWSER_TEST_BUNDLED_DEV: '1' });
+    expect(bundled16.workers).toBe(6);
+    expect(bundled16.limits.max).toBe(BUNDLED_DEV_MAX_WORKERS);
+    expect(bundled16.reasons.join(' ')).toContain('bundled-dev maximum');
+    // A larger idle host hits the bundled-dev maximum.
+    const bundledLarge = selectWorkers({ ...ROOMY, availableParallelism: 24 }, { BROWSER_TEST_BUNDLED_DEV: '1' });
+    expect(bundledLarge.workers).toBe(BUNDLED_DEV_MAX_WORKERS);
+    // Public cold cache still limits concurrency to PUBLIC_COLD_MAX_WORKERS.
+    const bundledCold = selectWorkers({ ...ROOMY, cache: 'cold' }, { BROWSER_TEST_BUNDLED_DEV: '1' });
+    expect(bundledCold.workers).toBe(PUBLIC_COLD_MAX_WORKERS);
   });
 
   test('falls back to conservative values for each signal it cannot read, and names them', () => {

@@ -229,6 +229,21 @@ export const BUNDLED_DEV_CONFIG = {
   build: { rollupOptions: { output: { strictExecutionOrder: true } } },
 } as const;
 
+/**
+ * The Rolldown dev-watcher `exclude` patterns for bundled dev.
+ *
+ * Rolldown's `BundleCoordinator` marks bundle output stale on any watcher event—even when every HMR update is
+ * `Noop`—causing Vite's `triggerBundleRegenerationIfStale` to rebuild on the next navigation and broadcast
+ * `full-reload` to every open page. On macOS, FSEvents can emit events for untouched `node_modules` files (for
+ * example after `yarn install`). Vite 8's `mergeConfig` silently drops inline `server.watch: null` to
+ * `undefined`, and mutating `config.server.watch = null` in `configResolved` also disables Vite's resolver cache.
+ * Passing `exclude` forwards to Rolldown's `DevWatchOptions.exclude` while keeping the resolver cache intact:
+ * automated test runs exclude every path (`['**']`), while interactive sessions exclude `node_modules` only.
+ */
+export function bundledDevWatchOptions(isInteractive: boolean): { exclude: string[] } {
+  return { exclude: isInteractive ? ['**/node_modules/**'] : ['**'] };
+}
+
 /** Whether `url`, a request's URL, asks for a file by its file system path under Vite's `/@fs/` prefix. */
 export function isRawFsRequest(url: string | undefined): boolean {
   const pathname = (url ?? '').split(/[?#]/)[0];
@@ -271,6 +286,7 @@ export async function startDevServer({
   environment,
   plugins = [],
   sourceMapsFile,
+  isInteractive = false,
 }: {
   envDir: string;
   environment: AppEnvironment;
@@ -278,6 +294,8 @@ export async function startDevServer({
   plugins?: Plugin[];
   /** A private build-time archive, copied to test artifacts only after a failure. */
   sourceMapsFile?: string;
+  /** Interactive sessions keep watching source files (still excluding `node_modules` in bundled dev). */
+  isInteractive?: boolean;
 }): Promise<Served & { server: ViteDevServer; hmrOrigin: string; DEV: boolean; bundled: boolean }> {
   const bundled = devBundledOf();
   const minified = devMinificationOf();
@@ -305,6 +323,7 @@ export async function startDevServer({
       // Vite 8 turns this on when it detects a coding agent, and then logs the page's console errors and
       // warnings in the runner as well. Vite 7 never did, and the browser fixtures and traces record them.
       forwardConsole: false,
+      ...(bundled ? { watch: bundledDevWatchOptions(isInteractive) } : {}),
     },
     ...(bundled ? BUNDLED_DEV_CONFIG : {}),
     plugins: [

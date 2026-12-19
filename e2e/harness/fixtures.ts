@@ -23,7 +23,14 @@ import { mainnet } from 'viem/chains';
 
 import { connectPoolBrowser } from './browserPool';
 import { ControlClient } from './controlClient';
-import { allowLoopbackWebSocket, applyEgress, closePagesItDidNotOpen, type BlockedRequest } from './egress';
+import {
+  allowLoopbackWebSocket,
+  applyEgress,
+  closePagesItDidNotOpen,
+  createReadOnlyResponseCache,
+  type BlockedRequest,
+  type ReadOnlyResponseCache,
+} from './egress';
 import type { LaneInfo } from './forkLanes';
 import {
   BINDING_NAME,
@@ -118,6 +125,7 @@ export async function harnessContext(
     blocked,
     lane,
     harnessWallet = METAMASK_WALLET,
+    readOnlyCache,
   }: {
     manifest: Manifest;
     appOrigin: string;
@@ -125,6 +133,7 @@ export async function harnessContext(
     blocked: BlockedRequest[];
     lane: number;
     harnessWallet?: HarnessWallet;
+    readOnlyCache?: ReadOnlyResponseCache;
   }
 ): Promise<BrowserContext> {
   const context = await browser.newContext({
@@ -142,9 +151,12 @@ export async function harnessContext(
     },
     blocked,
     { origins: new Set([manifest.services.rpcProxy, manifest.services.screening]), value: String(lane) },
-    appOrigin === manifest.app.devOrigin && manifest.app.devResolved.bundled === true
-      ? { bundledDev: { origin: appOrigin } }
-      : undefined
+    {
+      ...(appOrigin === manifest.app.devOrigin && manifest.app.devResolved.bundled === true
+        ? { bundledDev: { origin: appOrigin } }
+        : {}),
+      ...(readOnlyCache === undefined ? {} : { readOnlyCache }),
+    }
   );
   await context.exposeBinding(BINDING_NAME, bindingHandler(appOrigin, wallet));
   await context.addInitScript(installHarnessProvider, {
@@ -163,6 +175,7 @@ type WorkerFixtures = {
   wallet: ControlClient;
   fork: PublicClient;
   preparedPoolConnection: Browser | undefined;
+  v3ApiCache: ReadOnlyResponseCache;
 };
 type TestFixtures = {
   appTarget: AppTarget;
@@ -204,6 +217,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     // Automatic worker setup precedes the test's trace recorder. A failed connect cannot record its URL.
     { scope: 'worker', auto: true },
   ],
+  // eslint-disable-next-line no-empty-pattern
+  v3ApiCache: [async ({}, use) => use(createReadOnlyResponseCache()), { scope: 'worker' }],
   browser: [
     async ({ playwright, manifest, headless, preparedPoolConnection }, use) => {
       // The egress route fetches each browser request in Node, so this worker trusts the harness certificate.
@@ -258,7 +273,10 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     },
     { auto: true },
   ],
-  context: async ({ browser, manifest, appOrigin, wallet, blocked, resetWallet, harnessWallet, lane }, use) => {
+  context: async (
+    { browser, manifest, appOrigin, wallet, blocked, resetWallet, harnessWallet, lane, v3ApiCache },
+    use
+  ) => {
     void resetWallet;
     const context = await harnessContext(browser, {
       manifest,
@@ -267,6 +285,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       blocked,
       lane: lane.index,
       harnessWallet,
+      readOnlyCache: v3ApiCache,
     });
     await use(context);
     await context.close();
