@@ -9,7 +9,7 @@ import { chromium } from 'playwright-core';
 import type { Browser, BrowserContext } from 'playwright-core';
 
 import { server as mockServer } from '../../../handlers/server';
-import { applyEgress, DOCUMENT_POLICY, MAX_REDIRECTS } from '../egress';
+import { applyEgress, createReadOnlyResponseCache, DOCUMENT_POLICY, MAX_REDIRECTS } from '../egress';
 import type { BlockedRequest } from '../egress';
 import { LANE_HEADER } from '../laneHeader';
 import { REPO_ROOT } from '../paths';
@@ -434,5 +434,115 @@ describe('bundled dev compiler readiness at the egress boundary', () => {
     await navigation;
     expect(Date.now() - startedAt).toBeLessThan(1000);
     expect(documents).toBe(2);
+  });
+
+  it('caches unauthenticated redirect-free 200 GET read-only answers across contexts and isolates by origin', async () => {
+    const received: { url: string; origin?: string }[] = [];
+    const api = await serve((request, response) => {
+      received.push({ url: request.url ?? '', origin: request.headers.origin });
+      const corsOrigin = request.headers.origin ?? '*';
+      if (request.url === '/market/summary') {
+        response.writeHead(200, {
+          'content-type': 'application/json',
+          'access-control-allow-origin': corsOrigin,
+        });
+        response.end(JSON.stringify({ hits: received.length }));
+        return;
+      }
+      if (request.url === '/market/cookie') {
+        response.writeHead(200, {
+          'content-type': 'application/json',
+          'access-control-allow-origin': '*',
+          'set-cookie': 'session=1; Path=/',
+        });
+        response.end(JSON.stringify({ hits: received.length }));
+        return;
+      }
+      if (request.url === '/market/error') {
+        response.writeHead(500, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' });
+        response.end('boom');
+        return;
+      }
+      response.writeHead(404);
+      response.end();
+    });
+    const app1 = await serve((_, response) => {
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end('<!doctype html><body>app1</body>');
+    });
+    const app2 = await serve((_, response) => {
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end('<!doctype html><body>app2</body>');
+    });
+    const cache = createReadOnlyResponseCache();
+    const openWithCache = async (appOrigin: string) => {
+      const context = await browser.newContext({ serviceWorkers: 'block' });
+      contexts.push(context);
+      const blocked: BlockedRequest[] = [];
+      await applyEgress(
+        context,
+        { http: new Set([appOrigin]), readOnly: new Set([`${api}/market`]), webSocket: new Set() },
+        blocked,
+        undefined,
+        { readOnlyCache: cache }
+      );
+      const page = await context.newPage();
+      await page.goto(appOrigin);
+      return page;
+    };
+
+    const page1 = await openWithCache(app1);
+    // Concurrent GETs to the same read-only URL deduplicate into one fetch.
+    const [firstA, firstB] = await page1.evaluate((apiUrl) =>
+      Promise.all([
+        fetch(`${apiUrl}/market/summary`).then((r) => r.json()),
+        fetch(`${apiUrl}/market/summary`).then((r) => r.json()),
+      ]), api
+    );
+    expect(firstA).toEqual({ hits: 1 });
+    expect(firstB).toEqual({ hits: 1 });
+    expect(received.filter((entry) => entry.url === '/market/summary')).toHaveLength(1);
+
+    // A second context on the same app origin hits the shared worker cache.
+    const page1Again = await openWithCache(app1);
+    const second = await page1Again.evaluate((apiUrl) => fetch(`${apiUrl}/market/summary`).then((r) => r.json()), api);
+    expect(second).toEqual({ hits: 1 });
+    expect(received.filter((entry) => entry.url === '/market/summary')).toHaveLength(1);
+
+    // A context on a different app origin gets its own cache entry so reflected CORS origins stay isolated.
+    const page2 = await openWithCache(app2);
+    const otherOrigin = await page2.evaluate((apiUrl) => fetch(`${apiUrl}/market/summary`).then((r) => r.json()), api);
+    expect(otherOrigin).toEqual({ hits: 2 });
+    expect(received.filter((entry) => entry.url === '/market/summary')).toHaveLength(2);
+
+    // Responses with Set-Cookie and non-200 answers are never cached.
+    await page1Again.evaluate((apiUrl) => fetch(`${apiUrl}/market/cookie`).then((r) => r.text()), api);
+    await page1Again.evaluate((apiUrl) => fetch(`${apiUrl}/market/cookie`).then((r) => r.text()), api);
+    expect(received.filter((entry) => entry.url === '/market/cookie')).toHaveLength(2);
+    await page1Again.evaluate((apiUrl) => fetch(`${apiUrl}/market/error`).then((r) => r.text()), api);
+    await page1Again.evaluate((apiUrl) => fetch(`${apiUrl}/market/error`).then((r) => r.text()), api);
+    expect(received.filter((entry) => entry.url === '/market/error')).toHaveLength(2);
+  });
+
+  it('retries a transient loopback ECONNRESET on an idempotent GET', async () => {
+    let attempts = 0;
+    const origin = await serve((request, response) => {
+      if (request.url === '/module.js') {
+        attempts += 1;
+        if (attempts === 1) {
+          request.socket.destroy();
+          return;
+        }
+        response.writeHead(200, { 'content-type': 'text/javascript' });
+        response.end('window.__loaded = true;');
+        return;
+      }
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end('<!doctype html><body><script src="/module.js"></script></body>');
+    });
+    const { page } = await prepare(origin);
+    await page.goto(origin);
+    expect(await page.evaluate(() => (window as unknown as { __loaded?: boolean }).__loaded)).toBe(true);
+    expect(attempts).toBe(2);
   });
 });
