@@ -274,10 +274,14 @@ export type LatestMarketSummaryResponse = {
     address: string;
     symbol: string;
     status: CollateralStatus;
+    isVisible?: boolean;
+    isDeprecated?: boolean;
   }[];
 };
 
 export type MarketData = {
+  // Only the local V2 entry omits this flag.
+  hasPinnedDeployment?: boolean;
   baseAsset: BaseAssetConfig;
   chainInformation: ChainInformation;
   iconPair: [string, string];
@@ -343,6 +347,7 @@ export type MarketSummary = {
   utilization: bigint;
   timestamp: number;
   collateralAssetSymbols: string[];
+  topCollateralAssetSymbols: string[];
   date: string;
   isInstitutional?: boolean;
   isRewardsLoading?: boolean;
@@ -375,6 +380,7 @@ export type MarketDataState = MarketDataLoading | MarketDataHydrated;
 
 export type SelectedMarketData = {
   selectedMarket: MarketDataState;
+  readOnlyMarket?: MarketData | MarketDataLoaded;
   selectMarket: (market: MarketData, switchWriteNetwork?: boolean) => void;
   selectMarketByAddress: (chainId: number, comet: string, switchWriteNetwork?: boolean) => void;
 };

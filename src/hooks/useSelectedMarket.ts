@@ -7,7 +7,6 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import type { Web3 } from '@contexts/Web3Context';
 import { getAssetDisplayName, getAssetDisplaySymbol } from '@helpers/assets';
 import { MARKET_KEY_DELIMITER, MARKET_LOCAL_STORAGE_KEY } from '@helpers/constants';
-import { isLegacyCollateral } from '@helpers/legacyCollateral';
 import { V2_MARKET, areSameMarket, getMarket, isV2Market, marketKey } from '@helpers/markets';
 import { REFRESH_INTERVAL } from '@helpers/numbers';
 import CometQuery from '@helpers/sleuth/out/CometQuery.sol/CometQuery.json';
@@ -66,8 +65,21 @@ export function useSelectedMarketState(web3: Web3): SelectedMarketData {
   const [isError, setIsError] = useState(false);
   const marketRef = useRef('');
 
+  const findListedMarket = (requested: MarketData | MarketDataLoaded) =>
+    markets?.find(
+      (market) => market.hasPinnedDeployment === requested.hasPinnedDeployment && areSameMarket(market, requested),
+    );
+
+  // A refresh must clear the selection for writes before effects or pending reads run.
+  const selected = state[1];
+  const listed = selected && findListedMarket(selected);
+  const canUseMarket = listed !== undefined && (listed.hasPinnedDeployment ?? isV2Market(listed));
+
   const selectMarket = useCallback(
-    async (desiredMarket: MarketData) => {
+    async (requestedMarket: MarketData) => {
+      // Resolve the selection from the list even when a caller has kept an older object.
+      const desiredMarket = findListedMarket(requestedMarket);
+      if (!desiredMarket) return;
       const isMarketsPage = location.pathname.startsWith('/markets');
       const isRewardsPage = location.pathname.startsWith('/rewards');
       const hasMarketQueryParam = searchParams.has('market');
@@ -87,9 +99,16 @@ export function useSelectedMarketState(web3: Web3): SelectedMarketData {
         navigate(`/markets/${shortMarketKey(desiredMarket)}?${existingSearchParams.toString()}`, { replace: true });
       }
 
+      if (desiredMarket.hasPinnedDeployment === false) {
+        marketRef.current = '';
+        setIsError(false);
+        setState([StateType.Loading, desiredMarket]);
+        return;
+      }
+
       const [, currentMarket] = state;
       // if we've already selected the desired market, only take the statuses from the refreshed market list
-      if (currentMarket !== undefined && areSameMarket(currentMarket, desiredMarket)) {
+      if (canUseMarket && currentMarket !== undefined && areSameMarket(currentMarket, desiredMarket)) {
         const { status, collaterals } = desiredMarket;
         if (status !== currentMarket.status || collaterals !== currentMarket.collaterals) {
           setState([state[0], { ...currentMarket, status, collaterals }] as MarketDataState);
@@ -110,7 +129,7 @@ export function useSelectedMarketState(web3: Web3): SelectedMarketData {
         marketRef.current = marketKey(desiredMarket);
       }
     },
-    [location.pathname, state[1], web3.switchReadNetwork],
+    [location.pathname, state[1], web3.switchReadNetwork, markets, canUseMarket],
   );
 
   const selectMarketByAddress = useCallback(
@@ -131,6 +150,9 @@ export function useSelectedMarketState(web3: Web3): SelectedMarketData {
     const maybePreferredMarket = urlMarket ?? window.localStorage.getItem(MARKET_LOCAL_STORAGE_KEY) ?? undefined;
     const market = parseMarketKeyOrDefault(marketsState.markets, marketsState.defaultMarket, maybePreferredMarket);
 
+    // If the selected market disappears, keep its URL and block writes until it returns.
+    if (selected && !canUseMarket && urlMarket && shortMarketKey(market) !== urlMarket.toLowerCase()) return;
+
     // A remembered market can break later: then the default market opens instead. A market from the URL still opens
     selectMarket(urlMarket == null && market.status === 'error' ? marketsState.defaultMarket : market);
   }, [location.pathname, markets]);
@@ -138,6 +160,7 @@ export function useSelectedMarketState(web3: Web3): SelectedMarketData {
   const getData = useCallback(async () => {
     const [stateType, market] = state;
     if (
+      canUseMarket &&
       market !== undefined &&
       web3.read.chainId === market.chainInformation.chainId &&
       web3.read.provider !== undefined &&
@@ -162,7 +185,13 @@ export function useSelectedMarketState(web3: Web3): SelectedMarketData {
         }
       }
     }
-  }, [web3.read.chainId, web3.read.provider, state[1]?.marketAddress, state[1]?.chainInformation.chainId]);
+  }, [
+    web3.read.chainId,
+    web3.read.provider,
+    state[1]?.marketAddress,
+    state[1]?.chainInformation.chainId,
+    canUseMarket,
+  ]);
 
   useEffect(() => {
     getData();
@@ -178,7 +207,8 @@ export function useSelectedMarketState(web3: Web3): SelectedMarketData {
   return {
     selectMarket,
     selectMarketByAddress,
-    selectedMarket: state,
+    selectedMarket: canUseMarket ? state : [StateType.Loading, undefined],
+    readOnlyMarket: canUseMarket ? undefined : selected,
   };
 }
 
@@ -212,18 +242,6 @@ const getState = async (
 
   const cometResponse = await queryCometData(providerConnection, market);
 
-  // Hide legacy collateral assets per Comet (Linear COM-18). This is the market-level
-  // list shown in the collateral table and supply options; the keep-if-held case for
-  // withdrawals is handled in useCometState.
-  const visibleCollateralAssets = cometResponse.collateralAssets.filter(
-    (assetInfo) =>
-      !isLegacyCollateral(
-        market.chainInformation.chainId,
-        market.baseAsset.symbol,
-        getAssetDisplaySymbol(assetInfo.collateralAsset, assetInfo.symbol, market.chainInformation),
-      ),
-  );
-
   const marketDataLoaded: MarketDataLoaded = {
     ...market,
     baseAsset: {
@@ -245,7 +263,7 @@ const getState = async (
     baseMinForRewards: cometResponse.baseMinForRewards.toBigInt(),
     baseTrackingBorrowSpeed: cometResponse.baseTrackingBorrowSpeed.toBigInt(),
     baseTrackingSupplySpeed: cometResponse.baseTrackingSupplySpeed.toBigInt(),
-    collateralAssets: visibleCollateralAssets.map((assetInfo) => ({
+    collateralAssets: cometResponse.collateralAssets.map((assetInfo) => ({
       address: assetInfo.collateralAsset,
       priceFeed: assetInfo.priceFeed,
       symbol: getAssetDisplaySymbol(assetInfo.collateralAsset, assetInfo.symbol, market.chainInformation),
