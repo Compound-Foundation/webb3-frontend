@@ -384,6 +384,7 @@ export async function startServices({
           ? undefined
           : {
               requests: upstreamStats.requests,
+              cacheHits: upstreamStats.cacheHits,
               failures: upstreamStats.failures,
               errorAnswers: upstreamStats.errorAnswers,
               methods: Object.fromEntries(upstreamStats.methods),
@@ -541,6 +542,8 @@ export async function startServices({
       const { proxy, offReason, stopProxy } = await startHeldProxy(endpoint, {
         printable: redactor.printable,
         cachePort,
+        cacheImmutable: true,
+        cacheGasPrice: blockOption === 'pinned',
         addStop,
       });
       ensureRunning();
@@ -689,6 +692,7 @@ export async function startServices({
       environment: devEnvironment,
       plugins: [openWrappedReleaseControls()],
       sourceMapsFile: devSourceMapsFile,
+      isInteractive,
     });
     addStop({ name: 'dev server', run: () => dev.close() });
     ensureRunning();

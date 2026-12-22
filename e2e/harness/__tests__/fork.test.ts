@@ -22,6 +22,7 @@ import {
   forkCacheRoot,
   forkCacheState,
   forkTarget,
+  immutableCacheKey,
   isBlockHeader,
   isKeyLike,
   isKeyLikeHostLabel,
@@ -401,6 +402,114 @@ describe('the upstream proxy', () => {
     ).toBe(415);
     expect((await fetch(proxy.url, { method: 'GET' })).status).toBe(405);
     expect(upstream.calls).toEqual([]);
+  });
+});
+
+describe('the upstream proxy immutable cache', () => {
+  const HASH = `0x${'ab'.repeat(32)}`;
+  const ADDRESS = `0x${'11'.repeat(20)}`;
+
+  test('computes canonical keys only for immutable reads, never block tags or logs', () => {
+    expect(immutableCacheKey('eth_chainId', [])).toBe('eth_chainId');
+    expect(immutableCacheKey('eth_chainId', undefined)).toBe('eth_chainId');
+    expect(immutableCacheKey('eth_gasPrice', [], { cacheGasPrice: false })).toBeUndefined();
+    expect(immutableCacheKey('eth_gasPrice', [], { cacheGasPrice: true })).toBe('eth_gasPrice');
+    expect(immutableCacheKey('eth_getBlockByNumber', ['0x019077A8', false])).toBe(
+      immutableCacheKey('eth_getBlockByNumber', ['0x19077a8', false])
+    );
+    expect(immutableCacheKey('eth_getStorageAt', [`0x${'AB'.repeat(20)}`, '0x00', '0x019077A8'])).toBe(
+      immutableCacheKey('eth_getStorageAt', [`0x${'ab'.repeat(20)}`, '0x0', '0x19077a8'])
+    );
+    expect(immutableCacheKey('eth_getTransactionReceipt', [`0x${'AB'.repeat(32)}`])).toBe(
+      immutableCacheKey('eth_getTransactionReceipt', [HASH])
+    );
+    for (const tag of ['latest', 'pending', 'safe', 'finalized', 'earliest']) {
+      expect(immutableCacheKey('eth_getBlockByNumber', [tag, false])).toBeUndefined();
+      expect(immutableCacheKey('eth_getBalance', [ADDRESS, tag])).toBeUndefined();
+      expect(immutableCacheKey('eth_getStorageAt', [ADDRESS, '0x0', tag])).toBeUndefined();
+    }
+    expect(immutableCacheKey('eth_blockNumber', [])).toBeUndefined();
+    expect(immutableCacheKey('eth_getLogs', [{ blockHash: HASH }])).toBeUndefined();
+  });
+
+  test('caches immutable single calls, deduplicates concurrent misses, and splits partial batches', async () => {
+    let storageCalls = 0;
+    const upstream = await startFakeNode({
+      eth_chainId: () => new Promise((resolve) => setTimeout(() => resolve('0x1'), 40)),
+      eth_gasPrice: () => '0x3b9aca00',
+      eth_getStorageAt: () => {
+        storageCalls += 1;
+        return `0x${storageCalls.toString(16).padStart(64, '0')}`;
+      },
+      eth_getTransactionReceipt: () => null,
+      eth_blockNumber: () => '0x19077a8',
+    });
+    const proxy = await startUpstreamProxy(
+      { label: 'test', url: upstream.url, isPrivate: false, secretPatterns: [] },
+      { printable: String, cacheImmutable: true, cacheGasPrice: true }
+    );
+    const post = (body: unknown) =>
+      fetch(proxy.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }).then((response) => response.json());
+    try {
+      // Concurrent misses for eth_chainId are deduplicated into one upstream call, echoing each caller's id.
+      const chainAnswers = await Promise.all([
+        post({ jsonrpc: '2.0', id: 10, method: 'eth_chainId', params: [] }),
+        post({ jsonrpc: '2.0', id: 11, method: 'eth_chainId', params: [] }),
+        post({ jsonrpc: '2.0', id: 12, method: 'eth_chainId', params: [] }),
+      ]);
+      expect(chainAnswers).toEqual([
+        { jsonrpc: '2.0', id: 10, result: '0x1' },
+        { jsonrpc: '2.0', id: 11, result: '0x1' },
+        { jsonrpc: '2.0', id: 12, result: '0x1' },
+      ]);
+      expect(upstream.calls.filter((call) => call.method === 'eth_chainId')).toHaveLength(1);
+      expect(proxy.stats.cacheHits).toBe(2);
+
+      // Partial-hit batch forwards only the missed calls and reassembles responses in original order.
+      const batch1 = await post([
+        { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] },
+        { jsonrpc: '2.0', id: 2, method: 'eth_gasPrice', params: [] },
+        { jsonrpc: '2.0', id: 3, method: 'eth_getStorageAt', params: [ADDRESS, '0x0', '0x19077a8'] },
+      ]);
+      expect(batch1).toEqual([
+        { jsonrpc: '2.0', id: 1, result: '0x1' },
+        { jsonrpc: '2.0', id: 2, result: '0x3b9aca00' },
+        { jsonrpc: '2.0', id: 3, result: `0x${'1'.padStart(64, '0')}` },
+      ]);
+      expect(upstream.calls.filter((call) => call.method === 'eth_chainId')).toHaveLength(1);
+      expect(upstream.calls.filter((call) => call.method === 'eth_gasPrice')).toHaveLength(1);
+
+      // Full-hit batch makes zero upstream requests.
+      const beforeRequests = upstream.calls.length;
+      const batch2 = await post([
+        { jsonrpc: '2.0', id: 20, method: 'eth_gasPrice', params: [] },
+        { jsonrpc: '2.0', id: 21, method: 'eth_getStorageAt', params: [ADDRESS, '0x00', '0x019077A8'] },
+      ]);
+      expect(batch2).toEqual([
+        { jsonrpc: '2.0', id: 20, result: '0x3b9aca00' },
+        { jsonrpc: '2.0', id: 21, result: `0x${'1'.padStart(64, '0')}` },
+      ]);
+      expect(upstream.calls.length).toBe(beforeRequests);
+
+      // Null results and mutable reads (`latest`, `eth_blockNumber`) are never cached.
+      await post({ jsonrpc: '2.0', id: 30, method: 'eth_getTransactionReceipt', params: [HASH] });
+      await post({ jsonrpc: '2.0', id: 31, method: 'eth_getTransactionReceipt', params: [HASH] });
+      expect(upstream.calls.filter((call) => call.method === 'eth_getTransactionReceipt')).toHaveLength(2);
+      await post({ jsonrpc: '2.0', id: 32, method: 'eth_getStorageAt', params: [ADDRESS, '0x0', 'latest'] });
+      await post({ jsonrpc: '2.0', id: 33, method: 'eth_getStorageAt', params: [ADDRESS, '0x0', 'latest'] });
+      expect(upstream.calls.filter((call) => call.method === 'eth_getStorageAt')).toHaveLength(3);
+      await post({ jsonrpc: '2.0', id: 34, method: 'eth_blockNumber', params: [] });
+      await post({ jsonrpc: '2.0', id: 35, method: 'eth_blockNumber', params: [] });
+      expect(upstream.calls.filter((call) => call.method === 'eth_blockNumber')).toHaveLength(2);
+    } finally {
+      proxy.server.closeAllConnections();
+      await new Promise((resolve) => proxy.server.close(resolve));
+      await upstream.close();
+    }
   });
 });
 

@@ -27,10 +27,16 @@ import { forkCacheRoot, PINNED_BLOCK, sharedCacheFile } from './fork';
 const GIB = 1024 ** 3;
 
 /**
- * The automatic estimate caps workers to limit shared resource and upstream pressure.
+ * The automatic estimate caps unbundled dev workers to limit shared dev-server and upstream pressure.
  * Performance experiment records are tracked in Linear COM-423.
  */
 export const DEFAULT_MAX_WORKERS = 4;
+/**
+ * Bundled dev serves a small set of in-memory chunks instead of hundreds of unbundled ESM modules per context,
+ * and the upstream proxy caches immutable RPC reads across lanes, so bundled runs can safely use more workers
+ * when CPU and memory allow.
+ */
+export const BUNDLED_DEV_MAX_WORKERS = 8;
 /**
  * Public endpoints limit request rates. Cold lanes send their cache misses upstream independently.
  * Limit their concurrency while the shared cache fills.
@@ -135,16 +141,21 @@ export function selectWorkers(signals: ConcurrencySignals, env: NodeJS.ProcessEn
     );
   }
 
+  const maxWorkers = env.BROWSER_TEST_BUNDLED_DEV === '1' ? BUNDLED_DEV_MAX_WORKERS : DEFAULT_MAX_WORKERS;
   const isUpstreamLimited = signals.upstream === 'public' && signals.cache !== 'warm';
-  const upstream = isUpstreamLimited ? PUBLIC_COLD_MAX_WORKERS : DEFAULT_MAX_WORKERS;
+  const upstream = isUpstreamLimited ? PUBLIC_COLD_MAX_WORKERS : maxWorkers;
   reasons.push(
     isUpstreamLimited
       ? `upstream: the public endpoints with a ${signals.cache} cache allow ${upstream}, since every miss goes upstream`
       : `upstream: ${signals.upstream} endpoint with a ${signals.cache} cache, no lower limit`
   );
-  reasons.push(`the default maximum is ${DEFAULT_MAX_WORKERS}`);
+  reasons.push(
+    env.BROWSER_TEST_BUNDLED_DEV === '1'
+      ? `the bundled-dev maximum is ${maxWorkers}`
+      : `the default maximum is ${maxWorkers}`
+  );
 
-  const smallest = Math.min(cpu, memory, upstream, DEFAULT_MAX_WORKERS);
+  const smallest = Math.min(cpu, memory, upstream, maxWorkers);
   if (smallest < 1) reasons.push('the smallest limit is below one, and a run has at least one worker');
   return {
     workers: Math.max(1, smallest),
@@ -156,7 +167,7 @@ export function selectWorkers(signals: ConcurrencySignals, env: NodeJS.ProcessEn
       cpu,
       memory: signals.availableMemoryBytes === undefined ? undefined : memory,
       upstream,
-      max: DEFAULT_MAX_WORKERS,
+      max: maxWorkers,
     },
   };
 }

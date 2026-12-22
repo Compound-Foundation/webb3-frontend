@@ -602,6 +602,8 @@ export function relayed(
 
 export type UpstreamStats = {
   requests: number;
+  /** Individual JSON-RPC calls answered from the proxy's in-memory immutable cache (including in-flight dedup). */
+  cacheHits: number;
   failures: number;
   errorAnswers: number;
   firstError: string | undefined;
@@ -615,11 +617,77 @@ export type UpstreamStats = {
   refused: Map<string, number>;
 };
 
+const isHexQuantity = (value: unknown): value is string =>
+  typeof value === 'string' && /^0x[0-9a-fA-F]+$/.test(value);
+const isHexAddress = (value: unknown): value is string =>
+  typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value);
+const isHexHash = (value: unknown): value is string =>
+  typeof value === 'string' && /^0x[0-9a-fA-F]{64}$/.test(value);
+const canonicalHexQuantity = (hex: string) => `0x${BigInt(hex).toString(16)}`;
+const isEmptyParams = (params: unknown) => params === undefined || (Array.isArray(params) && params.length === 0);
+
+/**
+ * Cache key for an immutable JSON-RPC read, or undefined when the call must always go upstream.
+ * Only explicit hex block numbers and content hashes are cached—never block tags such as `latest` or `pending`,
+ * `eth_blockNumber`, or `eth_getLogs`. `eth_gasPrice` is cached only when `cacheGasPrice` is set (pinned forks).
+ */
+export function immutableCacheKey(
+  method: string,
+  params: unknown,
+  { cacheGasPrice = false }: { cacheGasPrice?: boolean } = {}
+): string | undefined {
+  if (method === 'eth_chainId') return isEmptyParams(params) ? 'eth_chainId' : undefined;
+  if (method === 'eth_gasPrice') return cacheGasPrice && isEmptyParams(params) ? 'eth_gasPrice' : undefined;
+  if (!Array.isArray(params)) return undefined;
+  if (method === 'eth_getTransactionByHash' || method === 'eth_getTransactionReceipt') {
+    return params.length === 1 && isHexHash(params[0]) ? JSON.stringify([method, params[0].toLowerCase()]) : undefined;
+  }
+  if (method === 'eth_getBlockByHash') {
+    if (params.length < 1 || params.length > 2 || !isHexHash(params[0])) return undefined;
+    if (params.length === 2 && typeof params[1] !== 'boolean') return undefined;
+    return JSON.stringify([method, params[0].toLowerCase(), Boolean(params[1])]);
+  }
+  if (method === 'eth_getBlockByNumber') {
+    if (params.length < 1 || params.length > 2 || !isHexQuantity(params[0])) return undefined;
+    if (params.length === 2 && typeof params[1] !== 'boolean') return undefined;
+    return JSON.stringify([method, canonicalHexQuantity(params[0]), Boolean(params[1])]);
+  }
+  if (method === 'eth_getBalance' || method === 'eth_getCode' || method === 'eth_getTransactionCount') {
+    if (params.length !== 2 || !isHexAddress(params[0]) || !isHexQuantity(params[1])) return undefined;
+    return JSON.stringify([method, params[0].toLowerCase(), canonicalHexQuantity(params[1])]);
+  }
+  if (method === 'eth_getStorageAt') {
+    if (params.length !== 3 || !isHexAddress(params[0]) || !isHexQuantity(params[1]) || !isHexQuantity(params[2])) {
+      return undefined;
+    }
+    return JSON.stringify([
+      method,
+      params[0].toLowerCase(),
+      canonicalHexQuantity(params[1]),
+      canonicalHexQuantity(params[2]),
+    ]);
+  }
+  return undefined;
+}
+
+const isCacheableResultEntry = (entry: unknown): entry is Entry & { result: unknown } =>
+  entry !== null &&
+  typeof entry === 'object' &&
+  !Array.isArray(entry) &&
+  !hasError(entry as Entry) &&
+  'result' in entry &&
+  (entry as Entry).result !== null &&
+  (entry as Entry).result !== undefined;
+
 /**
  * Forwards anvil's JSON-RPC reads to the upstream `endpoint`, so that only this process holds the upstream
  * URL. It listens on 127.0.0.1 and refuses: an Origin header, a Host other than its own address, a method
  * other than POST, a content type other than JSON, a body over 10 MB, an empty batch, and any call to a
  * method outside `UPSTREAM_METHODS`. Each forwarded call is rebuilt from its four JSON-RPC members.
+ *
+ * When `cacheImmutable` is true, validated non-null results for immutable reads (`immutableCacheKey`) are cached
+ * in memory for the life of the proxy and concurrent single-call misses are deduplicated, eliminating repeated
+ * upstream round-trips on `anvil_reset` and across lanes.
  */
 export function startUpstreamProxy(
   endpoint: Endpoint,
@@ -627,10 +695,19 @@ export function startUpstreamProxy(
     printable,
     timeoutMs = 40_000,
     port = 0,
-  }: { printable: (text: unknown) => string; timeoutMs?: number; port?: number }
+    cacheImmutable = false,
+    cacheGasPrice = false,
+  }: {
+    printable: (text: unknown) => string;
+    timeoutMs?: number;
+    port?: number;
+    cacheImmutable?: boolean;
+    cacheGasPrice?: boolean;
+  }
 ): Promise<{ server: http.Server; stats: UpstreamStats; url: string }> {
   const stats: UpstreamStats = {
     requests: 0,
+    cacheHits: 0,
     failures: 0,
     errorAnswers: 0,
     firstError: undefined,
@@ -641,11 +718,70 @@ export function startUpstreamProxy(
     methods: new Map(),
     refused: new Map(),
   };
+  const cache = new Map<string, unknown>();
+  const inFlight = new Map<string, Promise<void>>();
+  const keyOf = (call: { method: unknown; params: unknown }) =>
+    cacheImmutable ? immutableCacheKey(methodName(call.method), call.params, { cacheGasPrice }) : undefined;
+
+  const forwardUpstream = async (
+    calls: { jsonrpc: unknown; id: unknown; method: unknown; params: unknown }[],
+    asBatch: boolean
+  ): Promise<Relay | undefined> => {
+    for (const call of calls) countIn(stats.methods, methodName(call.method));
+    stats.requests += 1;
+    stats.pending += 1;
+    stats.peakPending = Math.max(stats.peakPending, stats.pending);
+    countIn(stats.perSecond, Math.floor(Date.now() / 1000));
+    try {
+      const upstream = await fetch(endpoint.url, {
+        method: 'POST',
+        headers: { ...endpoint.headers, 'content-type': 'application/json' },
+        body: JSON.stringify(asBatch ? calls : calls[0]),
+        signal: AbortSignal.timeout(timeoutMs),
+        redirect: 'error',
+      });
+      const answer = await boundedBody(upstream, MAX_UPSTREAM_ANSWER_BYTES);
+      const contentType = upstream.headers.get('content-type') ?? 'application/json';
+      const methodOf = asBatch
+        ? (entry: Entry) => calls.find(({ id }) => id === entry.id)?.method as string | undefined
+        : () => calls[0].method as string;
+      const relay = relayed(upstream.status, contentType, answer, {
+        isPrivate: endpoint.isPrivate,
+        printable,
+        methodOf,
+      });
+      if (relay.failure !== undefined) {
+        stats.failures += 1;
+        stats.firstError ??= relay.failure;
+      }
+      stats.errorAnswers += relay.errors.length;
+      stats.firstError ??= relay.errors[0];
+      if (relay.failure !== undefined || relay.errors.length > 0) stats.lastFailureAt = Date.now();
+      return relay;
+    } catch {
+      stats.failures += 1;
+      stats.firstError ??= `no answer within ${timeoutMs / 1000} s, or no connection`;
+      stats.lastFailureAt = Date.now();
+      return undefined;
+    } finally {
+      stats.pending -= 1;
+    }
+  };
+
   const server = http.createServer((request, response) => {
     const refuse = (status: number, reason?: string) => {
       if (reason !== undefined) countIn(stats.refused, reason);
       response.writeHead(status, { 'content-type': 'text/plain' });
       response.end();
+    };
+    const sendJson = (body: unknown) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(body));
+    };
+    const sendRelay = (relay: Relay | undefined) => {
+      if (relay === undefined) return refuse(502);
+      response.writeHead(relay.status, { 'content-type': relay.contentType });
+      response.end(relay.body);
     };
     if (request.headers.origin !== undefined) return refuse(403, '<an Origin header>');
     const { port } = server.address() as { port: number };
@@ -673,7 +809,8 @@ export function startUpstreamProxy(
       } catch {
         return refuse(400, '<a body that is not JSON>');
       }
-      const calls = (Array.isArray(parsed) ? parsed : [parsed]) as { [key: string]: unknown }[];
+      const isBatch = Array.isArray(parsed);
+      const calls = (isBatch ? parsed : [parsed]) as { [key: string]: unknown }[];
       const methods = calls.map((call) => methodName(call?.method));
       if (methods.length === 0) return refuse(403, '<an empty batch>');
       const outside = methods.filter((method) => !UPSTREAM_METHODS.has(method));
@@ -687,46 +824,106 @@ export function startUpstreamProxy(
       // Rebuilt from the four members the proxy checked, so a duplicate or differently cased `method`
       // key cannot reach the upstream.
       const checked = calls.map(({ jsonrpc, id, method, params }) => ({ jsonrpc, id, method, params }));
-      for (const method of methods) countIn(stats.methods, method);
-      stats.requests += 1;
-      stats.pending += 1;
-      stats.peakPending = Math.max(stats.peakPending, stats.pending);
-      countIn(stats.perSecond, Math.floor(Date.now() / 1000));
-      try {
-        const upstream = await fetch(endpoint.url, {
-          method: 'POST',
-          headers: { ...endpoint.headers, 'content-type': 'application/json' },
-          body: JSON.stringify(Array.isArray(parsed) ? checked : checked[0]),
-          signal: AbortSignal.timeout(timeoutMs),
-          redirect: 'error',
-        });
-        const answer = await boundedBody(upstream, MAX_UPSTREAM_ANSWER_BYTES);
-        const contentType = upstream.headers.get('content-type') ?? 'application/json';
-        const methodOf = Array.isArray(parsed)
-          ? (entry: Entry) => checked.find(({ id }) => id === entry.id)?.method as string | undefined
-          : () => checked[0].method as string;
-        const relay = relayed(upstream.status, contentType, answer, {
-          isPrivate: endpoint.isPrivate,
-          printable,
-          methodOf,
-        });
-        if (relay.failure !== undefined) {
-          stats.failures += 1;
-          stats.firstError ??= relay.failure;
+
+      if (!isBatch) {
+        const call = checked[0];
+        const key = keyOf(call);
+        if (key !== undefined) {
+          if (cache.has(key)) {
+            stats.cacheHits += 1;
+            return sendJson({ jsonrpc: '2.0', id: call.id ?? null, result: cache.get(key) });
+          }
+          const existing = inFlight.get(key);
+          if (existing !== undefined) {
+            await existing;
+            if (cache.has(key)) {
+              stats.cacheHits += 1;
+              return sendJson({ jsonrpc: '2.0', id: call.id ?? null, result: cache.get(key) });
+            }
+          }
+          let finish!: () => void;
+          const pending = new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+          inFlight.set(key, pending);
+          try {
+            const relay = await forwardUpstream(checked, false);
+            if (relay !== undefined && relay.status === 200 && relay.failure === undefined && relay.errors.length === 0) {
+              try {
+                const entry = JSON.parse(relay.body.toString('utf8'));
+                if (isCacheableResultEntry(entry)) cache.set(key, entry.result);
+              } catch {
+                // Non-JSON answers are never cached.
+              }
+            }
+            return sendRelay(relay);
+          } finally {
+            inFlight.delete(key);
+            finish();
+          }
         }
-        stats.errorAnswers += relay.errors.length;
-        stats.firstError ??= relay.errors[0];
-        if (relay.failure !== undefined || relay.errors.length > 0) stats.lastFailureAt = Date.now();
-        response.writeHead(relay.status, { 'content-type': relay.contentType });
-        response.end(relay.body);
-      } catch {
-        stats.failures += 1;
-        stats.firstError ??= `no answer within ${timeoutMs / 1000} s, or no connection`;
-        stats.lastFailureAt = Date.now();
-        refuse(502);
-      } finally {
-        stats.pending -= 1;
+        return sendRelay(await forwardUpstream(checked, false));
       }
+
+      if (cacheImmutable) {
+        const keys = checked.map((call) => keyOf(call));
+        const misses = checked
+          .map((call, index) => ({ call, index, key: keys[index] }))
+          .filter(({ key }) => key === undefined || !cache.has(key));
+        if (misses.length === 0) {
+          stats.cacheHits += checked.length;
+          return sendJson(
+            checked.map((call, index) => ({
+              jsonrpc: '2.0',
+              id: call.id ?? null,
+              result: cache.get(keys[index] as string),
+            }))
+          );
+        }
+        const missIds = misses.map(({ call }) => call.id);
+        const hasUniqueIds =
+          missIds.every((id) => typeof id === 'number' || typeof id === 'string') &&
+          new Set(missIds).size === missIds.length;
+        if (hasUniqueIds) {
+          const hitCount = checked.length - misses.length;
+          const relay = await forwardUpstream(
+            misses.map(({ call }) => call),
+            true
+          );
+          if (relay === undefined || relay.status !== 200 || relay.failure !== undefined) return sendRelay(relay);
+          try {
+            const answerEntries = JSON.parse(relay.body.toString('utf8'));
+            if (!Array.isArray(answerEntries)) return sendRelay(relay);
+            const byId = new Map<unknown, unknown>();
+            for (const entry of answerEntries) {
+              if (entry !== null && typeof entry === 'object' && 'id' in entry) {
+                byId.set((entry as Entry).id, entry);
+              }
+            }
+            for (const { call, key } of misses) {
+              const entry = byId.get(call.id);
+              if (key !== undefined && isCacheableResultEntry(entry)) cache.set(key, entry.result);
+            }
+            if (hitCount === 0) return sendRelay(relay);
+            if (misses.every(({ call }) => byId.has(call.id))) {
+              stats.cacheHits += hitCount;
+              return sendJson(
+                checked.map((call, index) => {
+                  const key = keys[index];
+                  if (key !== undefined && !misses.some((miss) => miss.index === index)) {
+                    return { jsonrpc: '2.0', id: call.id ?? null, result: cache.get(key) };
+                  }
+                  return byId.get(call.id);
+                })
+              );
+            }
+          } catch {
+            // Fall through and return the raw relay on unexpected shapes.
+          }
+          return sendRelay(relay);
+        }
+      }
+      return sendRelay(await forwardUpstream(checked, true));
     });
   });
   // anvil keeps idle connections open for up to 90 s, so the proxy never closes one.
@@ -1338,14 +1535,23 @@ export async function startHeldProxy(
   {
     printable,
     cachePort,
+    cacheImmutable = false,
+    cacheGasPrice = false,
     addStop,
   }: {
     printable: (text: unknown) => string;
     cachePort?: number;
+    cacheImmutable?: boolean;
+    cacheGasPrice?: boolean;
     addStop: (stop: { name: string; run: () => Promise<void> }) => void;
   }
 ) {
-  const { proxy, offReason } = await startCacheableProxy(endpoint, { printable, cachePort });
+  const { proxy, offReason } = await startCacheableProxy(endpoint, {
+    printable,
+    cachePort,
+    cacheImmutable,
+    cacheGasPrice,
+  });
   let isStopped = false;
   const stopProxy = async () => {
     if (isStopped) return;
@@ -1364,17 +1570,27 @@ export async function startHeldProxy(
  */
 export async function startCacheableProxy(
   endpoint: Endpoint,
-  { printable, cachePort }: { printable: (text: unknown) => string; cachePort?: number }
+  {
+    printable,
+    cachePort,
+    cacheImmutable = false,
+    cacheGasPrice = false,
+  }: { printable: (text: unknown) => string; cachePort?: number; cacheImmutable?: boolean; cacheGasPrice?: boolean }
 ): Promise<{ proxy: Awaited<ReturnType<typeof startUpstreamProxy>>; offReason?: string }> {
   if (cachePort !== undefined) {
     try {
-      return { proxy: await startUpstreamProxy(endpoint, { printable, port: cachePort }) };
+      return {
+        proxy: await startUpstreamProxy(endpoint, { printable, port: cachePort, cacheImmutable, cacheGasPrice }),
+      };
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code !== 'EADDRINUSE') throw error;
-      return { proxy: await startUpstreamProxy(endpoint, { printable }), offReason: `port ${cachePort} is in use` };
+      return {
+        proxy: await startUpstreamProxy(endpoint, { printable, cacheImmutable, cacheGasPrice }),
+        offReason: `port ${cachePort} is in use`,
+      };
     }
   }
-  return { proxy: await startUpstreamProxy(endpoint, { printable }) };
+  return { proxy: await startUpstreamProxy(endpoint, { printable, cacheImmutable, cacheGasPrice }) };
 }
 
 export const hasExited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null;

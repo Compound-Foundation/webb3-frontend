@@ -406,7 +406,11 @@ export default class SummaryReporter implements Reporter {
         ...(stats.upstream.peakPending === undefined
           ? []
           : [
-              `- Upstream bursts: ${stats.upstream.requests} requests in all, at most ${stats.upstream.peakPending} open at once and ${stats.upstream.peakPerSecond} started in one second`,
+              `- Upstream bursts: ${stats.upstream.requests} requests in all${
+                stats.upstream.cacheHits ? ` (${stats.upstream.cacheHits} proxy cache hits)` : ''
+              }, at most ${stats.upstream.peakPending} open at once and ${
+                stats.upstream.peakPerSecond
+              } started in one second`,
             ]),
         ...(stats.forkCachePromotion === undefined
           ? []

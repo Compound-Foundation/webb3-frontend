@@ -7,7 +7,14 @@ import http from 'node:http';
 import { createServer } from 'vite';
 
 import { server as mockServer } from '../../../handlers/server';
-import { BUNDLED_DEV_CONFIG, denyRawFs, devBundledOf, isRawFsRequest, startDevServer } from '../viteApp';
+import {
+  BUNDLED_DEV_CONFIG,
+  bundledDevWatchOptions,
+  denyRawFs,
+  devBundledOf,
+  isRawFsRequest,
+  startDevServer,
+} from '../viteApp';
 
 // Vite ships ESM only. The HTTP lifetime test substitutes middleware while exercising the real harness server.
 jest.mock('vite', () => ({ createServer: jest.fn() }));
@@ -22,6 +29,37 @@ test('selects bundled dev only when BROWSER_TEST_BUNDLED_DEV is 1', () => {
     experimental: { bundledDev: true },
     build: { rollupOptions: { output: { strictExecutionOrder: true } } },
   });
+  expect(bundledDevWatchOptions(false)).toEqual({ exclude: ['**'] });
+  expect(bundledDevWatchOptions(true)).toEqual({ exclude: ['**/node_modules/**'] });
+});
+
+test('passes Rolldown watcher exclusions only for bundled dev, matching interactive mode', async () => {
+  const savedEnvironment = { ...process.env };
+  const mockCreateServer = createServer as jest.Mock;
+  mockCreateServer.mockClear();
+  mockCreateServer.mockResolvedValue({
+    middlewares: (_request: http.IncomingMessage, response: http.ServerResponse) => response.end('ready'),
+    close: async () => undefined,
+  });
+  try {
+    delete process.env.BROWSER_TEST_BUNDLED_DEV;
+    delete process.env.BROWSER_TEST_MINIFY_DEV;
+    const unbundled = await startDevServer({ envDir: '.', environment: {} });
+    await unbundled.close();
+    expect(mockCreateServer.mock.calls[0][0].server.watch).toBeUndefined();
+
+    process.env.BROWSER_TEST_BUNDLED_DEV = '1';
+    const automated = await startDevServer({ envDir: '.', environment: {} });
+    await automated.close();
+    expect(mockCreateServer.mock.calls[1][0].server.watch).toEqual({ exclude: ['**'] });
+
+    const interactive = await startDevServer({ envDir: '.', environment: {}, isInteractive: true });
+    await interactive.close();
+    expect(mockCreateServer.mock.calls[2][0].server.watch).toEqual({ exclude: ['**/node_modules/**'] });
+  } finally {
+    for (const name of Object.keys(process.env)) if (!(name in savedEnvironment)) delete process.env[name];
+    Object.assign(process.env, savedEnvironment);
+  }
 });
 
 test("bundled dev's middleware refuses every /@fs/ request with 403 and passes every other request on", () => {
