@@ -107,11 +107,16 @@ export function useSelectedMarketState(web3: Web3): SelectedMarketData {
       }
 
       const [, currentMarket] = state;
-      // if we've already selected the desired market, only take the statuses from the refreshed market list
+      // if we've already selected the desired market, only take the summary fields from the refreshed market list
       if (canUseMarket && currentMarket !== undefined && areSameMarket(currentMarket, desiredMarket)) {
-        const { status, collaterals } = desiredMarket;
-        if (status !== currentMarket.status || collaterals !== currentMarket.collaterals) {
-          setState([state[0], { ...currentMarket, status, collaterals }] as MarketDataState);
+        const { status, collaterals, isInactive, utilization } = desiredMarket;
+        if (
+          status !== currentMarket.status ||
+          collaterals !== currentMarket.collaterals ||
+          isInactive !== currentMarket.isInactive ||
+          utilization !== currentMarket.utilization
+        ) {
+          setState([state[0], { ...currentMarket, status, collaterals, isInactive, utilization }] as MarketDataState);
         }
         return;
       }
@@ -171,10 +176,16 @@ export function useSelectedMarketState(web3: Web3): SelectedMarketData {
         // Only update state if market key has not changed since the start of this callback
         // We compare to a ref because the `market` in the callback can be stale
         if (marketKey(market) === marketRef.current) {
-          // The market list may have refreshed the statuses while this request ran
+          // The market list may have refreshed the summary fields while this request ran
           setState(([, latest]) => [
             hydratedType,
-            { ...hydratedMarket, status: latest?.status, collaterals: latest?.collaterals },
+            {
+              ...hydratedMarket,
+              status: latest?.status,
+              collaterals: latest?.collaterals,
+              isInactive: latest?.isInactive,
+              utilization: latest?.utilization,
+            },
           ]);
           setIsError(false);
         }

@@ -35,6 +35,8 @@ type AssetRowHydrated = [
     unwrappedAssetSupplyAction?: Action;
     wrappedAsset?: TokenWithAccountState;
     isCollateralError: boolean;
+    isMarketInactive?: boolean;
+    isUtilizationHigh?: boolean;
     isDeprecated?: boolean;
     isOverBorrowCapacity?: boolean;
     onCancelClicked: () => void;
@@ -127,11 +129,13 @@ function getFormattedState(state: AssetRowNoWallet | AssetRowHydrated, currency:
   }
 
   const {
-    baseAsset: { symbol, baseAssetPriceInDollars },
+    baseAsset: { symbol, baseAssetPriceInDollars, balance: baseAssetBalance },
     action,
     pendingAction,
     transaction,
     unwrappedAssetSupplyAction,
+    isMarketInactive,
+    isUtilizationHigh,
     isDeprecated,
     isOverBorrowCapacity,
     onCancelClicked,
@@ -206,20 +210,47 @@ function getFormattedState(state: AssetRowNoWallet | AssetRowHydrated, currency:
       ? ['mobile-only', ' button--circle']
       : ['', ''];
 
+    // On an inactive market only borrowers can add collateral, at high utilization, to defend their positions
+    const isBorrowerPosition = baseAssetBalance < 0n;
+    const canSupplyOnInactiveMarket = isBorrowerPosition && isUtilizationHigh;
+
+    const supplyButton = (
+      <button
+        onClick={() => {
+          onSupplyClicked();
+        }}
+        className={`button${supplyButtonModifier}`}
+        disabled={
+          walletBalance === 0n ||
+          transaction !== undefined ||
+          isCollateralError ||
+          isDeprecated ||
+          supplyCap === 0n ||
+          (isMarketInactive && !canSupplyOnInactiveMarket)
+        }
+      >
+        <Plus />
+        <span className={supplyButtonTextClass}>Supply</span>
+      </button>
+    );
+
     buttons = (
       <>
-        <button
-          onClick={() => {
-            onSupplyClicked();
-          }}
-          className={`button${supplyButtonModifier}`}
-          disabled={
-            walletBalance === 0n || transaction !== undefined || isCollateralError || isDeprecated || supplyCap === 0n
-          }
-        >
-          <Plus />
-          <span className={supplyButtonTextClass}>Supply</span>
-        </button>
+        {isMarketInactive && isBorrowerPosition && !isUtilizationHigh ? (
+          <Tooltip
+            content={
+              <span className="asset-row__tooltip-text">
+                {'Adding collateral in this market is only available when market utilization is at least 90%'}
+              </span>
+            }
+            width={240}
+            interactive={true}
+          >
+            <span>{supplyButton}</span>
+          </Tooltip>
+        ) : (
+          supplyButton
+        )}
         {onWithdrawClicked && (
           <Tooltip
             content={<span className="asset-row__tooltip-text">{OVER_BORROW_CAPACITY}</span>}
