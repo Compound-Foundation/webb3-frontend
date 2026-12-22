@@ -62,7 +62,7 @@ test('the extension checks the pinned Bulker and withdraws a pending approval wh
   expect(mockAllowance).toHaveBeenCalledWith(account, bulker);
   const [operator, , send, , , args] = addTransaction.mock.calls[0];
   expect(operator).toBe(bulker);
-  expect(args).toEqual([bulker, 'true']);
+  expect(args).toEqual([bulker, true]);
   send(...args);
   expect(mockAllow).toHaveBeenCalledWith(...args);
   unmount();

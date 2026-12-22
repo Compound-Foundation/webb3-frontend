@@ -81,29 +81,11 @@
     }
   }
 
-  &__end {
-    padding-left: 0.5rem;
-  }
-
   @media (max-width: $device--sm) {
     &__text {
       position: absolute;
       left: 0;
       top: 1.125rem;
-
-      &--left,
-      &--right {
-        top: -0.25rem;
-      }
-
-      &--right {
-        right: 0;
-        left: unset;
-      }
-    }
-
-    &--vote {
-      padding-top: 1.5rem;
     }
   }
 }
