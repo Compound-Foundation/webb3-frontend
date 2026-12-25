@@ -495,7 +495,8 @@ export type MarketOverviewStateHydrated = [
   StateType.Hydrated,
   {
     latestMarketSummaries: LatestMarketSummaries;
-    historicalMarketSummaries: HistoricalMarketSummaries;
+    // undefined until the history loads; empty when it is unavailable
+    historicalMarketSummaries: HistoricalMarketSummaries | undefined;
   }
 ];
 export type MarketOverviewState = MarketOverviewStateLoading | MarketOverviewStateHydrated;
