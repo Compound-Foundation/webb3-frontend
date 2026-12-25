@@ -285,8 +285,12 @@ export async function applyEgress(
           ? await route.fetch(isLaneChanged ? { headers, maxRedirects: 0, timeout } : { maxRedirects: 0, timeout })
           : await context.request.fetch(url, { method, headers, data: body, maxRedirects: 0, timeout });
         isFirstFetch = false;
-      } catch {
-        if (readinessDeadline !== undefined && performance.now() >= readinessDeadline) return abortReadiness();
+      } catch (error) {
+        // Only the deadline gives a re-fetch a timeout, and its timer can fire a fraction of a millisecond early.
+        const isTimeout = error instanceof Error && error.name === 'TimeoutError';
+        if (readinessDeadline !== undefined && (isTimeout || performance.now() >= readinessDeadline)) {
+          return abortReadiness();
+        }
         // The page went away, or the server closed the connection.
         return route.abort('failed').catch(() => undefined);
       }
