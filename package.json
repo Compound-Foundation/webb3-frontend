@@ -13,7 +13,7 @@
     "test": "TZ=UTC jest",
     "test:fork-runner": "node --test scripts/lib/__tests__/wrapped-fork-runner.test.js",
     "test:production-react-check": "node --test scripts/lib/__tests__/development-react.test.js",
-    "lint": "eslint . --ext .ts --ext .tsx",
+    "lint": "eslint . --ext .ts --ext .tsx --cache --cache-strategy content",
     "test:browser": "playwright test -c e2e/playwright.config.ts",
     "test:browser:dev": "BROWSER_TEST_SKIP_PROD=1 playwright test -c e2e/playwright.config.ts --project=dev",
     "test:browser:open": "BROWSER_WALLET_INTERACTIVE=1 playwright test -c e2e/playwright.config.ts --project=interactive",
