@@ -1,6 +1,9 @@
 export default {
   preset: 'ts-jest',
   testEnvironment: 'jsdom',
+  // Jest's default is one worker per CPU but one. Each worker peaks at about 0.7 GiB, and several worktrees often
+  // run the suite at once on one machine. Half the CPUs costs a few seconds. `--maxWorkers` overrides it.
+  maxWorkers: '50%',
   transform: {
     '^.+\\.ts?$': [
       'ts-jest',
