@@ -17,6 +17,9 @@ export type MarketsState = MarketsStateLoading | MarketsStateHydrated;
 
 export const LATEST_MARKET_SUMMARY_QUERY_KEY = ['latestMarketSummary'];
 const LATEST_MARKET_SUMMARY_REFRESH_INTERVAL = 1000 * 60 * 10; // 10 minutes
+// Lets consumers that mount later share one fetch. Kept short because the summary carries the market statuses that
+// disable writes, so returning to the tab must soon pick up a changed one.
+const LATEST_MARKET_SUMMARY_STALE_TIME = 1000 * 60; // 1 minute
 
 const MARKET_PRIORITY = [...PINNED_DEPLOYMENTS.keys()];
 
@@ -143,6 +146,7 @@ export function useMarkets(): MarketsState {
     queryKey: LATEST_MARKET_SUMMARY_QUERY_KEY,
     queryFn: fetchLatestMarketSummaries,
     refetchInterval: LATEST_MARKET_SUMMARY_REFRESH_INTERVAL,
+    staleTime: LATEST_MARKET_SUMMARY_STALE_TIME,
     select: summaryToMarkets,
   });
 

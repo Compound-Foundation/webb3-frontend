@@ -38,6 +38,7 @@ export function useMarketsOverviewState(): MarketOverviewState {
     queryKey: ['historicalMarketSummaries'],
     queryFn: () => getHistoricalMarketSummaries(markets),
     refetchInterval: LATEST_SUMMARY_REFRESH_INTERVAL,
+    staleTime: LATEST_SUMMARY_REFRESH_INTERVAL,
     enabled: marketsStateType === StateType.Hydrated,
   });
 
@@ -48,6 +49,9 @@ export function useMarketsOverviewState(): MarketOverviewState {
     ],
     queryFn: () => queryWhitelistedSupplies(institutionalMarkets),
     refetchInterval: LATEST_SUMMARY_REFRESH_INTERVAL,
+    // A failed read is cached as undefined, not as an error, so it must stay stale for focus to retry it
+    staleTime: ({ state: { data } }) =>
+      data !== undefined && [...data.values()].includes(undefined) ? 0 : LATEST_SUMMARY_REFRESH_INTERVAL,
     enabled: marketsStateType === StateType.Hydrated,
   });
 
