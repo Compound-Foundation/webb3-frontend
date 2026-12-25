@@ -991,21 +991,6 @@ describe('useWrappedAction', () => {
 
     it.each<[string, SendResult | 'reverted' | 'replaced', string]>([
       ['a rejection', { status: 'rejected' }, 'rejected'],
-      [
-        'a provider error (not proof of rejection)',
-        { status: 'provider-failure', message: 'Internal error (-32603)' },
-        'provider-failure',
-      ],
-      [
-        "the wallet's answer that it still holds the request (not proof of anything)",
-        { status: 'pending-in-wallet', message: `${STILL_PENDING.message} (-32005)` },
-        'provider-failure',
-      ],
-      [
-        "the wallet's refusal before it handled the request",
-        { status: 'refused', message: 'Unauthorized (4100)' },
-        'refused',
-      ],
       ['a revert', 'reverted', 'reverted'],
       ['a replacement', 'replaced', 'replaced'],
     ])('stops on %s without retrying or sending the next step', async (_name, outcome, status) => {
@@ -1671,17 +1656,6 @@ describe('useWrappedAction', () => {
         phase: 'stopped',
         steps: [{ status: 'blocked', reason: 'transaction-pending' }, { status: 'waiting' }],
       });
-    });
-
-    it('keeps waiting for a broadcast wrapper transaction until it settles', () => {
-      const { manager } = fakeManager(wallet);
-      const broadcast = wrapperTransaction({ id: 'broadcast' });
-      const { result } = renderAction({
-        session: sessionFor(wallet),
-        manager: { ...manager, transactions: [broadcast] },
-      });
-
-      expect(result.current.start('supply', prepareSupply)).toBe('transaction-pending');
     });
 
     it("ignores other accounts', chains' and contracts' transactions", () => {

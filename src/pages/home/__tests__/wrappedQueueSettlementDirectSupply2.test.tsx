@@ -18,6 +18,7 @@ import {
   held,
   holdFirstStep,
   holdLooks,
+  isHoldStoreChanging,
   isSame,
   live,
   lives,
@@ -562,6 +563,9 @@ describe('a withdrawal on the wrapped route from an account with a direct Comet 
 
   it('refuses every Comet step while storage cannot be read, and holds again once it can', async () => {
     const { chain, wallet, reload, entry } = await holdFirstStep();
+    // Storage that fails while a change holds the store's lock leaves the lock for the rest of its 10 s
+    // lease. `waitFor` lets other work run after its check passes, so check in the step that breaks storage.
+    while (isHoldStoreChanging()) await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
     const getItem = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('SecurityError');
     });

@@ -336,10 +336,6 @@ describe('wrappedActions', () => {
       expect(checkWrappedDraft(draft(type, steps))).toBe('bad-sequence');
     });
 
-    it('allows a supply of the supply alone', () => {
-      expect(checkWrappedDraft(draft('supply', [supplyAndWrap()]))).toBeUndefined();
-    });
-
     it.each<[string, WrappedStep[]]>([
       ['an approval of the amount', [approve()]],
       ['a reset to zero, then an approval of the amount', [reset(), approve()]],

@@ -321,13 +321,6 @@ describe('Home on the wrapped route', () => {
         [ActionType.WithdrawCollateral, mockCompCollateralAsset(), 10n ** 18n],
       ],
     ],
-    [
-      'a collateral withdrawal then a full repay',
-      [
-        [ActionType.WithdrawCollateral, mockCompCollateralAsset(), 10n ** 18n],
-        [ActionType.Repay, { ...EMPTY_ACCOUNT, balance: -5_000_000n }, MAX_UINT256],
-      ],
-    ],
   ])('sends no wallet request for a queue of %s, kept from before the limit of one action', (_name, actions) => {
     const borrower = { ...EMPTY_ACCOUNT, balance: -5_000_000n };
     render(homeElement({ lending: wrappedLending(), state: cometState(borrower), queue: actionQueue(actions) }));

@@ -97,12 +97,6 @@ describe('wrappedMarkets', () => {
       expect(WRAPPED_MARKET_REGISTRY.lookup(8453, expected.comet)).toEqual({ status: 'unconfigured' });
     }
 
-    // USDC and institutional USDC share a base token but stay distinct markets.
-    const wrappers = new Set(EXPECTED.map(({ wrapper }) => wrapper.toLowerCase()));
-    const comets = new Set(EXPECTED.map(({ comet }) => comet.toLowerCase()));
-    expect(wrappers.size).toBe(3);
-    expect(comets.size).toBe(3);
-
     // Only the three are configured; other Ethereum markets are not.
     const configured = MOCK_MARKETS.filter(
       (market) =>

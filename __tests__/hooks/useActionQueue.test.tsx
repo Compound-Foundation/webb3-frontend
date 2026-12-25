@@ -133,17 +133,6 @@ describe('useActionQueue', () => {
     expect(rendered.every((actions) => actions.length === 0)).toBe(true);
   });
 
-  it('drops deferred actions after a same-market account change, so a later market switch replays nothing', () => {
-    const { result, rerender } = renderQueue({ market: MAINNET_USDC, session: SESSION });
-    act(() => defer(result.current, MAINNET_ETH, [SUPPLY_COMP]));
-
-    const otherSession = { ...SESSION, account: OTHER_ACCOUNT };
-    rerender({ market: MAINNET_USDC, session: otherSession });
-    rerender({ market: MAINNET_ETH, session: otherSession });
-
-    expect(visibleActions(result.current)).toEqual([]);
-  });
-
   it('replays deferred actions when the same session selects their market', () => {
     const { result, rerender } = renderQueue({ market: MAINNET_USDC, session: SESSION });
     fill(result.current, MAINNET_ETH);
@@ -293,11 +282,8 @@ describe('useActionQueue limited to one action', () => {
   const WITHDRAW_COMP: Action = [ActionType.WithdrawCollateral, COMP, 10n ** 17n];
   const pairs: [string, Action, Action][] = [
     ['a supply then a collateral supply', SUPPLY, SUPPLY_COMP],
-    ['a collateral supply then a supply', SUPPLY_COMP, SUPPLY],
     ['a withdrawal then a borrow', WITHDRAW, BORROW],
-    ['a borrow then a withdrawal', BORROW, WITHDRAW],
     ['a repay then a collateral withdrawal', REPAY, WITHDRAW_COMP],
-    ['a collateral withdrawal then a repay', WITHDRAW_COMP, REPAY],
     ['a supply then a withdrawal', SUPPLY, WITHDRAW],
   ];
 

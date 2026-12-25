@@ -101,7 +101,7 @@ describe('ProposalList', () => {
     expect(screen.queryAllByText('Your Vote').length).toBe(2);
     expect(screen.getByLabelText('You voted for')).toBeInTheDocument();
     expect(screen.getByLabelText('You voted against')).toBeInTheDocument();
-    expect(screen.queryByLabelText('You voted abstaint')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('You voted abstain')).not.toBeInTheDocument();
   });
 
   test('calls onRefresh when pending proposal countdown ends', async () => {

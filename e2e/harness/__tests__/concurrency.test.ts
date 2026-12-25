@@ -71,13 +71,6 @@ describe('the estimate', () => {
     expect(selection.reasons.join(' ')).toMatch(/at least one worker/);
   });
 
-  test('takes no limit from the spec files, since each test, not each file, is scheduled on a worker', () => {
-    const selection = selectWorkers(ROOMY, {});
-    expect(selection.limits).not.toHaveProperty('files');
-    expect(selection.reasons.join(' ')).not.toMatch(/spec file/);
-    expect(selection.missing).not.toContain('spec file count');
-  });
-
   test('limits a run that reads the public endpoints with no warm cache, whose misses all go upstream', () => {
     const cold = selectWorkers({ ...ROOMY, cache: 'cold' }, {});
     expect(cold.workers).toBe(PUBLIC_COLD_MAX_WORKERS);

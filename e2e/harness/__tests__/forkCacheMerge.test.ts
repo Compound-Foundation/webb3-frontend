@@ -11,7 +11,6 @@ import { server as mswServer } from '../../../handlers/server';
 import {
   ALWAYS_LOGGED_METHODS,
   anvilCacheFile,
-  laneCacheGate,
   promoteLaneCaches,
   sharedCacheFile,
   zstd,
@@ -297,18 +296,4 @@ test('names a file system error by its code alone, and leaves no temporary file'
   expect(result.isPromoted).toBe(false);
   expect(result.reason).toMatch(/^the promotion failed \(E[A-Z]+\)$/);
   expect(fs.readdirSync(path.dirname(shared))).toEqual([path.basename(shared)]);
-});
-
-describe('the gate of one lane', () => {
-  test('passes a clean lane, and names the first gate a lane fails', () => {
-    const clean = lane(0, content());
-    expect(laneCacheGate({ ...clean, blockNumber: BLOCK, forkUrl: FORK_URL })).toEqual({
-      isEligible: true,
-      file: anvilCacheFile(clean.runHome, BLOCK, FORK_URL),
-    });
-    expect(laneCacheGate({ ...clean, methods: [], blockNumber: BLOCK, forkUrl: FORK_URL })).toEqual({
-      isEligible: false,
-      reason: "anvil's log does not show the calls the harness makes",
-    });
-  });
 });

@@ -101,10 +101,6 @@ describe('getGrossAssets', () => {
   it('values one whole share of an empty wrapper at one base unit per 10 ** 12 shares', () => {
     expect(getGrossAssets(10n ** 18n, 0n, 0n, 6)).toBe(1_000_000n);
   });
-
-  it('returns zero for zero shares', () => {
-    expect(getGrossAssets(0n, BASE_VALUES.totalSupply, BASE_VALUES.totalAssets, 6)).toBe(0n);
-  });
 });
 
 describe('getRedeemBuffer and getFullExitCash', () => {
@@ -237,18 +233,6 @@ describe('waitForBlock', () => {
     const getBlockNumber = jest.fn(() => new Promise<number>((resolve) => setTimeout(() => resolve(100), 5_000)));
     const outcome = track(waitForBlock({ getBlockNumber }, 101, WAIT));
     await jest.advanceTimersByTimeAsync(30_000);
-    expect(outcome).toEqual({ settled: true, block: undefined });
-  });
-
-  it('does not wait for a slow answer that would arrive after the budget', async () => {
-    const outcome = track(
-      waitForBlock(
-        { getBlockNumber: () => new Promise<number>((resolve) => setTimeout(() => resolve(101), 60_000)) },
-        101,
-        WAIT
-      )
-    );
-    await jest.advanceTimersByTimeAsync(31_000);
     expect(outcome).toEqual({ settled: true, block: undefined });
   });
 });

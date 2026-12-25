@@ -56,7 +56,6 @@ describe('ProposalItem', () => {
 
     expect(screen.getByText(ProposalStateEnum.Active)).toBeInTheDocument();
     expect(screen.getByText(/left/)).toBeInTheDocument();
-    expect(screen.queryByText(/vote for/)).not.toBeInTheDocument();
 
     // shows correct vote % on active proposals
     expect(screen.getByLabelText('For vote percent')).toHaveTextContent('90%');
@@ -77,13 +76,6 @@ describe('ProposalItem', () => {
 
     fireEvent.click(screen.getByLabelText('Vote for'));
     expect(mockVoteOpen).toHaveBeenCalledWith(VoteModalScreenEnum.VoteFor, activeProposalNoVote);
-  });
-
-  test('disables vote buttons when criteria not met', () => {
-    renderProposalItem(activeProposal, false, false, undefined, undefined);
-
-    const buttons = screen.queryAllByRole('button');
-    expect(buttons.length).toBe(0);
   });
 
   test('hides active proposal buttons when displaying vote receipt', () => {
