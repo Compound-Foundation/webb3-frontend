@@ -2,6 +2,13 @@ name: Check types and linting
 on:
   workflow_dispatch:
   pull_request:
+  # Pull requests can restore only caches that main or their own branch saved, so main keeps one warm.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
 jobs:
   check-types:
     name: Check types and linting
@@ -11,6 +18,7 @@ jobs:
         uses: actions/checkout@v2
 
       - name: Install Node.js
+        id: node
         uses: actions/setup-node@v3
         with:
           node-version: '25'
@@ -19,14 +27,39 @@ jobs:
       - name: Enable Corepack
         run: corepack enable
 
+      # Holds node_modules for one exact lockfile, manifest and Node version. There is no fallback key, so a
+      # change to any of them installs from scratch. Jobs that hold secrets must not restore this entry.
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('yarn.lock', 'package.json') }}
+
       - name: Install packages
-        run: yarn install
+        if: steps.modules.outputs.cache-hit != 'true'
+        run: yarn install --frozen-lockfile
+
+      # Saved before any repository code runs, so the entry holds only what the install wrote.
+      - name: Save node_modules
+        if: steps.modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: ${{ steps.modules.outputs.cache-primary-key }}
 
       - name: Enumerate
         run: find src
 
-      - name: Check types
-        run: npx tsc
-
-      - name: Check linting
-        run: yarn lint
+      # Neither check writes a file the other reads, so they run side by side. Both always finish, so one run
+      # reports type errors and lint errors together.
+      - name: Check types and linting
+        run: |
+          npx tsc > "$RUNNER_TEMP/tsc.log" 2>&1 & tsc=$!
+          yarn lint > "$RUNNER_TEMP/lint.log" 2>&1 & lint=$!
+          failed=0
+          wait "$tsc" || { failed=1; echo "::error::Type check failed"; }
+          cat "$RUNNER_TEMP/tsc.log"
+          wait "$lint" || { failed=1; echo "::error::Lint failed"; }
+          cat "$RUNNER_TEMP/lint.log"
+          exit "$failed"
