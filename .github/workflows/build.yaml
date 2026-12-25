@@ -39,8 +39,16 @@ jobs:
       - name: Install Node Dependencies
         run: yarn install
 
+      # The same work as `yarn build`, with the type check beside the bundle instead of before it. Either
+      # failure fails this step, so nothing deploys.
       - name: Build App
-        run: yarn run build
+        run: |
+          npx tsc > "$RUNNER_TEMP/tsc.log" 2>&1 & tsc=$!
+          failed=0
+          yarn build:bundle || { failed=1; echo "::error::Bundle failed"; }
+          wait "$tsc" || { failed=1; echo "::error::Type check failed"; }
+          cat "$RUNNER_TEMP/tsc.log"
+          exit "$failed"
         env:
           VITE_V3_API_HOST: ${{secrets.VITE_V3_API_HOST}}
           VITE_V3_GAS_SUFFIX: ${{secrets.VITE_V3_GAS_SUFFIX}}
