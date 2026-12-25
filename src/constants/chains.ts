@@ -1,5 +1,3 @@
-import { ethers } from 'ethers';
-
 import {
   ARBITRUM_URL,
   AVALANCHE_URL,
@@ -16,6 +14,10 @@ import {
   RONIN_URL,
 } from '../../envVars';
 import { ChainInformation } from '../types';
+
+// Written out rather than read from `ethers.constants`: importing `ethers` loads the whole library, ENS tables
+// included, and most modules and test files reach this one.
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
 export const CHAINS: {
   [chainId: number]: ChainInformation;
@@ -37,7 +39,7 @@ export const CHAINS: {
       '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2': {
         symbol: 'ETH',
         name: 'Ether',
-        address: ethers.constants.AddressZero,
+        address: ZERO_ADDRESS,
       },
       // wstETH name only override
       '0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0': {
@@ -105,7 +107,7 @@ export const CHAINS: {
       '0x7b79995e5f793A07Bc00c21412e50Ecae098E7f9': {
         symbol: 'ETH',
         name: 'Ether',
-        address: ethers.constants.AddressZero,
+        address: ZERO_ADDRESS,
       },
       // wstETH name only override
       '0xB82381A3fBD3FaFA77B3a7bE693342618240067b': {
@@ -140,7 +142,7 @@ export const CHAINS: {
       '0x4200000000000000000000000000000000000006': {
         symbol: 'ETH',
         name: 'Ether',
-        address: ethers.constants.AddressZero,
+        address: ZERO_ADDRESS,
       },
       // wrsETH name only override
       '0x87eEE96D50Fb761AD85B1c982d28A042169d61b1': {
@@ -175,7 +177,7 @@ export const CHAINS: {
       '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270': {
         symbol: 'POL',
         name: 'Polygon',
-        address: ethers.constants.AddressZero,
+        address: ZERO_ADDRESS,
       },
       // WBTC
       '0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6': {
@@ -256,7 +258,7 @@ export const CHAINS: {
       '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1': {
         symbol: 'ETH',
         name: 'Ether',
-        address: ethers.constants.AddressZero,
+        address: ZERO_ADDRESS,
       },
       // WBTC
       '0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f': {
@@ -303,7 +305,7 @@ export const CHAINS: {
       '0x4200000000000000000000000000000000000006': {
         symbol: 'ETH',
         name: 'Ether',
-        address: ethers.constants.AddressZero,
+        address: ZERO_ADDRESS,
       },
       // USDbC
       '0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA': {
@@ -344,7 +346,7 @@ export const CHAINS: {
       '0x5300000000000000000000000000000000000004': {
         symbol: 'ETH',
         name: 'Ether',
-        address: ethers.constants.AddressZero,
+        address: ZERO_ADDRESS,
       },
       // wstETH
       '0xf610A9dfB7C89644979b4A0f27063E9e7d7Cda32': {
@@ -385,7 +387,7 @@ export const CHAINS: {
       '0xdEAddEaDdeadDEadDEADDEAddEADDEAddead1111': {
         symbol: 'ETH',
         name: 'Ether',
-        address: ethers.constants.AddressZero,
+        address: ZERO_ADDRESS,
       },
       // Fire BTC -> FunctionBTC
       '0xC96dE26018A54D51c097160568752c4E3BD6C364': {
@@ -420,7 +422,7 @@ export const CHAINS: {
       '0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f': {
         symbol: 'ETH',
         name: 'Ether',
-        address: ethers.constants.AddressZero,
+        address: ZERO_ADDRESS,
       },
     },
     unwrappedCollateralAssets: {},
@@ -449,7 +451,7 @@ export const CHAINS: {
       '0x4200000000000000000000000000000000000006': {
         symbol: 'ETH',
         name: 'Ether',
-        address: ethers.constants.AddressZero,
+        address: ZERO_ADDRESS,
       },
     },
     unwrappedCollateralAssets: {},
