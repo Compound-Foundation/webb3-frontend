@@ -109,6 +109,8 @@ export type Web3 = {
   write: WriteWeb3;
   screeningStatus: ScreeningStatus;
   desiredWriteNetwork?: number;
+  /** WalletConnect's code failed to load on the last connect attempt. Only a page reload can load it. */
+  walletConnectLoadFailed?: boolean;
   setConnector: Dispatch<SetStateAction<Connector | null>>;
   switchReadNetwork: (desiredChainId: number) => Promise<boolean>;
   switchWriteNetwork: (desiredChainId: number) => Promise<boolean>;
@@ -131,6 +133,7 @@ export const Web3Provider = ({ children }: Web3ProviderProps) => {
   // stays on the context as part of its public surface.
   const [, setConnector] = useState<Connector | null>(null);
   const [desiredWriteNetwork, setDesiredWriteNetwork] = useState<undefined | number>();
+  const [walletConnectLoadFailed, setWalletConnectLoadFailed] = useState(false);
   const [readChainId, setReadChainId] = useState<number>(DEFAULT_READ_CHAIN_ID);
 
   const {
@@ -333,6 +336,7 @@ export const Web3Provider = ({ children }: Web3ProviderProps) => {
       wagmiConnector.setLedgerParams({ pathString: newConnector.path, address: newConnector.address });
     }
 
+    setWalletConnectLoadFailed(false);
     try {
       // `connectAsync` rejects; `connect` is a TanStack `mutate` that swallows the
       // rejection internally, which made this catch dead code.
@@ -341,6 +345,11 @@ export const Web3Provider = ({ children }: Web3ProviderProps) => {
       // A rejected prompt must leave no trace: persisting on intent would fire an
       // unsolicited popup next load for a wallet the user explicitly declined.
       console.error(`Error connecting wallet (${targetId}):`, error);
+      if (targetId === 'walletConnect') {
+        // The connector keeps the promise of its first load. It rejects here only if that load failed, for
+        // example in a tab left open across a release, and then every later attempt fails without a request.
+        await wagmiConnector.getProvider().catch(() => setWalletConnectLoadFailed(true));
+      }
       return;
     }
 
@@ -377,6 +386,7 @@ export const Web3Provider = ({ children }: Web3ProviderProps) => {
     write: writeWeb3,
     screeningStatus,
     desiredWriteNetwork,
+    walletConnectLoadFailed,
     setConnector,
     switchReadNetwork,
     switchWriteNetwork,

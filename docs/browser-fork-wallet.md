@@ -455,7 +455,7 @@ Raw-unit tolerances: USDC balances and allowances are exact. Comet's principal a
 
 Limits:
 
-- Real MetaMask: its UI, confirmations, simulations and key handling are not covered. WalletConnect, Ledger, Coinbase and Safe are out of scope. The real Anchorage extension is out of scope too: `wrapped-queue.spec.ts` announces its RDNS from the harness provider, so it covers the app's route, not the extension.
+- Real MetaMask: its UI, confirmations, simulations and key handling are not covered. WalletConnect, Ledger, Coinbase and Safe are out of scope. `prod-build.spec.ts` checks only when the app downloads WalletConnect and what it shows when that download fails, not pairing or a session. The real Anchorage extension is out of scope too: `wrapped-queue.spec.ts` announces its RDNS from the harness provider, so it covers the app's route, not the extension.
 - The release controls are open on the dev server only, so the wrapped specs do not run against the production builds.
 - Transactions are never signed, so transaction serialization and EIP-1559 signing are not covered.
 - Impersonation cannot sign messages.

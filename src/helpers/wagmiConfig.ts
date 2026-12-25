@@ -26,6 +26,16 @@ const supportedChains = Object.values(CHAINS).map(
 
 const transports = Object.fromEntries(supportedChains.map((chain) => [chain.id, http()]));
 
+const walletConnectConnector = walletConnect({ projectId: WALLECT_CONNECT_PROJECT_ID });
+
+// `createConfig` calls each connector's `setup()`, and WalletConnect's downloads its whole provider and
+// contacts its servers, for every visitor. All it adds is early listeners. `connect()` loads the provider and
+// adds the listeners a session needs, and `reconnect()` loads it when WalletConnect is the stored wallet.
+const lazyWalletConnect: typeof walletConnectConnector = (config) => ({
+  ...walletConnectConnector(config),
+  setup: async () => undefined,
+});
+
 // Register before wagmi's own discovery listener so every announcement is frozen and
 // checked for RDNS conflicts before wagmi stores it.
 startEip6963Watcher();
@@ -34,7 +44,7 @@ export const config = createConfig({
   chains: supportedChains,
   connectors: [
     injected(),
-    walletConnect({ projectId: WALLECT_CONNECT_PROJECT_ID }),
+    lazyWalletConnect,
     coinbaseWallet({
       appName: 'Compound III',
       // Disable the Coinbase Wallet SDK's telemetry, which injects an inline
