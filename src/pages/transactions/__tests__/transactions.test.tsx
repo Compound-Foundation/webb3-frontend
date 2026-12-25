@@ -1,3 +1,4 @@
+import '../../../../handlers/setup';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 

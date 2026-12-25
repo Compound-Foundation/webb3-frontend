@@ -31,7 +31,7 @@ export default {
       '<rootDir>/scripts/jest-react-router-transform.cjs',
   },
   transformIgnorePatterns: ['<rootDir>/node_modules/(?!(msw|react-router|cookie-es|@remix-run/route-pattern)/)'],
-  setupFilesAfterEnv: ['<rootDir>/setup.jest.ts', '<rootDir>/setupTests.ts'],
+  setupFilesAfterEnv: ['<rootDir>/setup.jest.ts'],
   // .claude/ holds Claude Code worktrees (checkouts of other branches) whose test files must not run here.
   // e2e/specs/ holds the Playwright browser suite, which runs with `yarn test:browser`, not Jest.
   // The wrapped lending fork suite needs a local mainnet fork, so only its own runner starts it:
