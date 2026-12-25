@@ -14,6 +14,7 @@ import {
 } from '@helpers/institutionalWhitelistedSupply';
 import { aprAt, RateModel } from '@helpers/interestRates';
 import { shouldKeepCollateralAsset } from '@helpers/legacyCollateral';
+import { isV2Market } from '@helpers/markets';
 import { getCapacity, getCollateralValue, MAX_UINT256, REFRESH_INTERVAL } from '@helpers/numbers';
 import { getMarketRewardsAPRs } from '@helpers/rewards';
 import CometQuery from '@helpers/sleuth/out/CometQuery.sol/CometQuery.json';
@@ -71,6 +72,9 @@ export function useCometState(
   const refreshData = useCallback(
     async (account?: string) => {
       const marketStateData = marketState[1];
+
+      // The V2 market has no Comet to read, and its bulker address is a placeholder. The state stays Loading.
+      if (marketStateData && isV2Market(marketStateData)) return;
 
       if (
         !!marketStateData &&
