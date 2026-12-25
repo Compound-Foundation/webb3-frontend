@@ -113,7 +113,7 @@ describe('bundled dev compiler readiness at the egress boundary', () => {
       fs.writeFileSync(
         configFile,
         `export default {
-          testDir: '.', testMatch: /readiness.spec.ts/, workers: 1, retries: 0, timeout: 5000,
+          testDir: '.', testMatch: /readiness.spec.ts/, workers: 1, retries: 0, timeout: 30000,
           reporter: [['json', { outputFile: './report.json' }]],
           outputDir: './results', use: { trace: 'on' },
         };`
@@ -131,11 +131,13 @@ describe('bundled dev compiler readiness at the egress boundary', () => {
           await expect(page.locator('body')).toHaveText('Application ready');
         });`
       );
+      // The nested Playwright run starts its own Chromium. That takes about 1 s on an idle machine, and has taken
+      // over 11 s on a busy one. These limits only stop a hang.
       await new Promise<void>((resolve, reject) => {
         execFile(
           process.execPath,
           [path.join(REPO_ROOT, 'node_modules/@playwright/test/cli.js'), 'test', '-c', configFile],
-          { cwd: directory, env: { ...process.env, JEST_WORKER_ID: undefined }, timeout: 12_000 },
+          { cwd: directory, env: { ...process.env, JEST_WORKER_ID: undefined }, timeout: 45_000 },
           (error, stdout, stderr) => (error ? reject(new Error(`${stdout}\n${stderr}`)) : resolve())
         );
       });
@@ -165,7 +167,7 @@ describe('bundled dev compiler readiness at the egress boundary', () => {
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 60_000);
 
   it.each([
     ['normal HTML', 200, 'text/html', appHtml],
