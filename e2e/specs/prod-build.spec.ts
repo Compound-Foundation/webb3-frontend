@@ -150,3 +150,43 @@ test.describe('production build with NODE_ENV=development', { tag: ['@AC7'] }, (
     expect(consoleMessages.filter((message) => message.includes(BYPASS_WARNING))).toEqual([]);
   });
 });
+
+test.describe('production build and the market summary preload', () => {
+  test.use({ appTarget: 'prod-allowed' });
+
+  // The first summary request must use the preloaded response, so the preload adds no request. Every later one
+  // must be `no-cache`, because WebKit answers a plain one with the preloaded response again. This Chromium run
+  // checks the requests the build makes, not WebKit's behaviour.
+  test('makes one network request per summary fetch, and only the first fetch is plain', async ({ page, manifest }) => {
+    const summaryUrl = `${manifest.app.environment.VITE_V3_API_HOST}/market/all-networks/all-contracts/summary`;
+    await page.addInitScript((url) => {
+      const fetches: (string | undefined)[] = [];
+      Object.assign(window, { summaryFetches: fetches });
+      const original = window.fetch;
+      window.fetch = (input, init) => {
+        if (input === url) fetches.push(init?.cache ?? 'plain');
+        return original(input, init);
+      };
+    }, summaryUrl);
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url() === summaryUrl) requests.push(request.method());
+    });
+    const summaryFetches = () =>
+      page.evaluate(() => (window as unknown as { summaryFetches: string[] }).summaryFetches);
+
+    await openApp(page);
+    // A tab return makes React Query fetch the summary again, whatever the page load did.
+    const fetchesOnLoad = (await summaryFetches()).length;
+    await expect
+      .poll(async () => {
+        await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+        return (await summaryFetches()).length;
+      })
+      .toBeGreaterThan(fetchesOnLoad);
+    const fetches = await summaryFetches();
+    expect(fetches).toEqual(['plain', ...fetches.slice(1).map(() => 'no-cache')]);
+    await expect.poll(() => requests.length).toBe((await summaryFetches()).length);
+    expect(requests.every((method) => method === 'GET')).toBe(true);
+  });
+});

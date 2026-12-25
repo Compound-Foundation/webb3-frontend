@@ -1,11 +1,13 @@
+import * as ReactQuery from '@tanstack/react-query';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import * as React from 'react';
 import { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 
 import { convertApiResponse } from '@helpers/functions';
 import { getLatestMarketSummaryEndpoint } from '@helpers/urls';
-import { summaryToMarkets, useMarkets } from '@hooks/useMarkets';
+import { LATEST_MARKET_SUMMARY_QUERY_KEY, summaryToMarkets, useMarkets } from '@hooks/useMarkets';
 import { useSelectedMarketState } from '@hooks/useSelectedMarket';
 import { LatestMarketSummaryResponse, StateType } from '@types';
 
@@ -87,6 +89,62 @@ describe('useMarkets', () => {
 
     await waitFor(() => expect(result.current).toEqual([StateType.Loading, { loadFailed: true }]));
     warn.mockRestore();
+  });
+});
+
+// WebKit answers every plain fetch of a preloaded URL with the preloaded response, so only the page's first
+// request may be plain
+describe("the summary request's cache mode", () => {
+  const ok = () => ({ ok: true, status: 200, json: async () => mockLatestMarketSummaryResponse } as Response);
+  const failed = () => ({ ok: false, status: 500, json: async () => ({}) } as Response);
+
+  // A page load: a fresh copy of the module, so no summary request has been made
+  const loadPage = (...responses: Response[]) => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async () => responses.shift() ?? ok());
+    let freshUseMarkets = useMarkets;
+    jest.isolateModules(() => {
+      jest.doMock('react', () => React);
+      jest.doMock('@tanstack/react-query', () => ReactQuery);
+      freshUseMarkets = jest.requireActual('@hooks/useMarkets').useMarkets;
+    });
+    const mount = (queryClient: QueryClient) =>
+      renderHook(() => freshUseMarkets(), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      });
+    return { fetchSpy, mount };
+  };
+
+  const FIRST = [getLatestMarketSummaryEndpoint(), undefined];
+  const LATER = [getLatestMarketSummaryEndpoint(), { cache: 'no-cache' }];
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.dontMock('react');
+    jest.dontMock('@tanstack/react-query');
+  });
+
+  test('is plain for the first request and no-cache for the retry after a 500 and a later refetch', async () => {
+    const { fetchSpy, mount } = loadPage(failed());
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 1 } } });
+    const { result } = mount(queryClient);
+
+    await waitFor(() => expect(result.current[0]).toBe(StateType.Hydrated));
+    expect(fetchSpy.mock.calls).toEqual([FIRST, LATER]);
+
+    await act(() => queryClient.refetchQueries({ queryKey: LATEST_MARKET_SUMMARY_QUERY_KEY }));
+    expect(fetchSpy.mock.calls).toEqual([FIRST, LATER, LATER]);
+  });
+
+  test('stays no-cache after a success, across a remount and a new query client', async () => {
+    const { fetchSpy, mount } = loadPage();
+    for (const calls of [[FIRST], [FIRST, LATER]]) {
+      const { result, unmount } = mount(newQueryClient());
+      await waitFor(() => expect(result.current[0]).toBe(StateType.Hydrated));
+      expect(fetchSpy.mock.calls).toEqual(calls);
+      unmount();
+    }
   });
 });
 

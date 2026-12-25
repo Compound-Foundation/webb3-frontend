@@ -3,6 +3,13 @@
 <head>
   <title>Compound Rewards</title>
   <meta charset="utf-8" />
+  <!-- The market summary (getLatestMarketSummaryEndpoint in src/helpers/urls.ts), which useMarkets fetches first. -->
+  <link
+    rel="preload"
+    as="fetch"
+    crossorigin="anonymous"
+    href="%VITE_V3_API_HOST%/market/all-networks/all-contracts/summary"
+  />
   <meta
     name="description"
     content="A full featured dashboard to interface with the Compound III protocol directly. Earn interest, borrow against your assets, and participate in community governance."
