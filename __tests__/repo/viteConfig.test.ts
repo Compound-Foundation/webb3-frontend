@@ -67,6 +67,7 @@ type Resolved = {
   output: Record<string, unknown> | undefined;
   renderedUrl: unknown;
   walletConnect: string | undefined;
+  safeAppsSdk: string | undefined;
   define: Record<string, string>;
   host: unknown;
   optimizer: { define?: Record<string, string>; inject?: Record<string, [string, string]>; target?: string };
@@ -107,6 +108,7 @@ function resolve(
       output: options.output,
       renderedUrl: render === undefined ? null : render('assets/x.js', { hostId: 'index.html', hostType: 'html', type: 'asset', ssr: false }),
       walletConnect: aliases.find((alias) => alias.find === '@walletconnect/ethereum-provider')?.replacement,
+      safeAppsSdk: aliases.find((alias) => alias.find === '@safe-global/safe-apps-sdk')?.replacement,
       define: config.define,
       host: config.server.host,
       optimizer: config.optimizeDeps.rolldownOptions?.transform ?? {},
@@ -139,6 +141,7 @@ test('the production build keeps its target, minifiers, nine HTML entries, relat
     cssMinify: 'esbuild',
     renderedUrl: { relative: true },
     walletConnect: path.join(ROOT, 'node_modules/@walletconnect/ethereum-provider/dist/index.umd.js'),
+    safeAppsSdk: path.join(ROOT, 'node_modules/@safe-global/safe-apps-sdk/dist/esm/index.js'),
     host: '127.0.0.1',
   });
   expect(resolved.inputs).toEqual(HTML_ENTRIES);
@@ -273,6 +276,65 @@ describe("the production build's React", () => {
     const markers = buildReact('development');
     expect(markers.foundDevelopment).toEqual(markers.development);
     expect(markers.foundProduction).toBe(false);
+  }, 120_000);
+});
+
+describe("the Safe SDK's ES module build", () => {
+  test('replaces the same installed copy for every package that depends on the SDK', () => {
+    // The alias sends every import to the top-level copy. A dependent with its own nested copy, and so
+    // possibly another version, would silently get the wrong one.
+    const dependents = ['@safe-global/safe-apps-react-sdk', '@safe-global/safe-apps-provider', '@wagmi/connectors'];
+    const installed = path.join(ROOT, 'node_modules/@safe-global/safe-apps-sdk/dist/cjs/index.js');
+    for (const dependent of dependents) {
+      const directory = path.join(ROOT, 'node_modules', dependent);
+      expect(require.resolve('@safe-global/safe-apps-sdk', { paths: [directory] })).toBe(installed);
+    }
+  });
+
+  test('is the only build of the SDK in the app, which bundles no CommonJS viem', () => {
+    const envDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vite-config-safe-'));
+    // Builds the app's home page entry, unminified and in memory, and lists the modules whose code it holds.
+    const script = `
+      const { build, loadConfigFromFile } = await import(${JSON.stringify(
+        path.join(ROOT, 'node_modules/vite/dist/node/index.js')
+      )});
+      const { root, envDir } = JSON.parse(process.argv[1]);
+      const { config } = await loadConfigFromFile({ command: 'build', mode: 'production' }, root + '/vite.config.js', root, 'silent');
+      const output = await build({
+        ...config,
+        configFile: false,
+        root,
+        envDir,
+        mode: 'production',
+        logLevel: 'silent',
+        build: {
+          ...config.build,
+          write: false,
+          minify: false,
+          rollupOptions: { ...config.build.rollupOptions, input: { main: root + '/index.html' } },
+        },
+      });
+      const chunks = [output].flat().flatMap((result) => result.output).filter((file) => file.type === 'chunk');
+      const modules = chunks.flatMap((chunk) => Object.entries(chunk.modules));
+      const bundled = modules.filter(([, module]) => module.renderedLength > 0).map(([id]) => id);
+      process.stdout.write(JSON.stringify({
+        safeSdk: bundled.filter((id) => id.includes('/safe-apps-sdk/dist/')),
+        viem: bundled.filter((id) => id.includes('/node_modules/viem/')),
+      }));
+    `;
+    try {
+      const { safeSdk, viem } = inChild<{ safeSdk: string[]; viem: string[] }>(
+        script,
+        { root: ROOT, envDir },
+        'production'
+      );
+      expect(safeSdk).toContain(path.join(ROOT, 'node_modules/@safe-global/safe-apps-sdk/dist/esm/index.js'));
+      expect(safeSdk.filter((id) => !id.includes('/dist/esm/'))).toEqual([]);
+      expect(viem).not.toHaveLength(0);
+      expect(viem.filter((id) => id.includes('/viem/_cjs/'))).toEqual([]);
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
   }, 120_000);
 });
 

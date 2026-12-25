@@ -143,6 +143,10 @@ export default defineConfig({
         __dirname,
         'node_modules/@walletconnect/ethereum-provider/dist/index.umd.js'
       ),
+      // Safe's React and provider packages are CommonJS, so they would load the Safe SDK's
+      // CommonJS build. Its require('viem') puts a whole extra copy of viem in the startup
+      // bundle. This is the same package's own ES module build.
+      '@safe-global/safe-apps-sdk': resolve(__dirname, 'node_modules/@safe-global/safe-apps-sdk/dist/esm/index.js'),
       '@components': resolve(__dirname, 'src/components'),
       '@hooks': resolve(__dirname, 'src/hooks'),
       '@contexts': resolve(__dirname, 'src/contexts'),
