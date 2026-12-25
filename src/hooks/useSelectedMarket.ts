@@ -215,13 +215,19 @@ export function useSelectedMarketState(web3: Web3): SelectedMarketData {
 
 const QUERY = Sleuth.querySol(CometQuery, { queryFunctionName: 'query' });
 
-export const queryCometData = async (
+// A caller joins a query only if it started this recently, so that it never takes an old answer for a
+// fresh one, as when the tab was suspended while the query was in flight.
+const MAX_SHARED_QUERY_AGE_MS = 1_000;
+const queriesInFlight = new Map<string, { startedAt: number; response: Promise<CometStateResponse> }>();
+
+/**
+ * Reads a market without an account. Callers that ask for the same market at the same time share one
+ * query. An answer or a failure is never kept for a later caller.
+ */
+export const queryCometData = (
   providerConnection: string | ConnectionInfo,
   market: MarketData | MarketDataLoaded,
 ): Promise<CometStateResponse> => {
-  const provider = new StaticJsonRpcProvider(providerConnection);
-  const sleuth = new Sleuth(provider, getSleuthOptions(market.chainInformation.chainId));
-
   let nativeTokenToUsdPriceFeed = market.chainInformation.extraPriceFeeds.nativeTokenToUsd;
   const baseAssetSymbol = market.baseAsset.symbol;
   if (
@@ -230,6 +236,32 @@ export const queryCometData = async (
   ) {
     nativeTokenToUsdPriceFeed = market.chainInformation.extraPriceFeeds.otherBaseTokensToUsd[baseAssetSymbol];
   }
+
+  const url = typeof providerConnection === 'string' ? providerConnection : providerConnection.url;
+  const key = [url, market.marketAddress, nativeTokenToUsdPriceFeed].join(' ');
+  const shared = queriesInFlight.get(key);
+  if (shared && Date.now() - shared.startedAt < MAX_SHARED_QUERY_AGE_MS) return shared.response;
+
+  const query = {
+    startedAt: Date.now(),
+    response: fetchCometData(providerConnection, market, nativeTokenToUsdPriceFeed),
+  };
+  queriesInFlight.set(key, query);
+  const forget = () => {
+    if (queriesInFlight.get(key) === query) queriesInFlight.delete(key);
+  };
+  query.response.then(forget, forget);
+  return query.response;
+};
+
+const fetchCometData = async (
+  providerConnection: string | ConnectionInfo,
+  market: MarketData | MarketDataLoaded,
+  nativeTokenToUsdPriceFeed: string,
+): Promise<CometStateResponse> => {
+  const provider = new StaticJsonRpcProvider(providerConnection);
+  const sleuth = new Sleuth(provider, getSleuthOptions(market.chainInformation.chainId));
+
   return sleuth.fetch<CometStateResponse, CometStateQuery>(QUERY, [market.marketAddress, nativeTokenToUsdPriceFeed]);
 };
 

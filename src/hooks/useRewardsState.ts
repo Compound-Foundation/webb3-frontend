@@ -6,6 +6,7 @@ import { convertApiResponse } from '@helpers/functions';
 import { getMarketsByNetwork } from '@helpers/markets';
 import { PRICE_PRECISION, REWARDS_API_REFRESH_INTERVAL } from '@helpers/numbers';
 import { getAccountRewardsStateEndpoint, getMarketRewardsStateEndpoint } from '@helpers/urls';
+import { isAccountExpected } from '@helpers/walletStartup';
 import { useMarkets } from '@hooks/useMarkets';
 import { useVisiblePolling } from '@hooks/useVisiblePolling';
 import {
@@ -73,6 +74,11 @@ export function useRewardsState(web3: Web3, transactions: Transaction[]): Reward
 
   useEffect(() => {
     accountRef.current = maybeAccount;
+
+    if (maybeAccount !== undefined || !isAccountExpected(web3.write.status)) {
+      readNow();
+      return;
+    }
 
     // @dev we delay the initial refresh so to wait for connected wallet to be ready
     // otherwise refreshData() is triggered twice on a connected wallet, once with an undefined account

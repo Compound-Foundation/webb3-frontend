@@ -26,6 +26,7 @@ import {
   RateModelResponse,
 } from '@helpers/sleuth/types';
 import { getStETHAccountState, isStETH, isWrappedStETH } from '@helpers/steth';
+import { isAccountExpected } from '@helpers/walletStartup';
 import { delaysCometRefresh } from '@hooks/useTransactionManager';
 import { useVisiblePolling } from '@hooks/useVisiblePolling';
 import { useWaiter } from '@hooks/useWaiter';
@@ -176,7 +177,10 @@ export function useCometState(
     // before deciding making the sleuth call, ideally with their account as a param.
     // 0.5 seconds is almost always enough (and helps provide the caching we're interested in), and if the web3 context
     // still hasn't loaded in, it's likely the user is simply not logged in.
-    if (web3.read.account) {
+    //
+    // If no account is expected there is nothing to wait for. useSelectedMarketState makes the same query without
+    // an account in the same tick, and queryCometData makes it once for both.
+    if (web3.read.account || !isAccountExpected(web3.write.status)) {
       readNow();
     } else {
       const timeoutId = setTimeout(readNow, 500);
