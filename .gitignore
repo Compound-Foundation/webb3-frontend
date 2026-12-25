@@ -17,6 +17,9 @@
 /test-results/
 /playwright-report/
 
+# eslint
+/.eslintcache
+
 # vite
 /dist/
 
