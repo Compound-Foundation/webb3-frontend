@@ -90,20 +90,29 @@ For a change to shared harness parts, run the full suite. These parts include fi
 
 A push needs the full suite when it changes code in the browser harness (`e2e/`), wallet connection, transactions, screening, `vite.config.js` or dependencies. Extensions are part of wallet connection, and `envVars.ts` is part of screening. A dependency change is any change to `package.json`'s dependencies or to `yarn.lock`. Docs-only pushes and PR-body-only edits do not need the full suite. A merge of the base into the branch needs it when the merge changes code in those areas.
 
+A push does not need a new run when its Git tree is identical to one that already passed, for example after a merge that changes no files or a reworded commit. Compare the pushed head with the commit on the passing summary's `Git:` line. The two commands must print the same hash:
+
+```bash
+git rev-parse '<commit in summary>^{tree}'
+git rev-parse 'HEAD^{tree}'
+```
+
+Report the earlier summary with both commits and the tree hash.
+
 Report these from the full run's `summary.md`:
 
 - The `All implemented tests passed: yes` line, or the base-failure exception below.
-- The `Git:` line naming the head of the push that needed the run, with no `(dirty tree)`.
+- The `Git:` line naming the head of the push that needed the run, or a commit with an identical tree, with no `(dirty tree)`.
 - No `Scoped run, INCOMPLETE` or `Not an acceptance run, INCOMPLETE` line, and a `Production builds:` line that is not `skipped`. A `yarn test:browser:dev` run passes the first two checks, but not this one.
 - The summary's path. The line near the end of the output that starts `Browser harness:` ends with `Summary: <path>`.
 
-A failure takes precedence over an incomplete test, so a run with a failed test has the verdict FAIL. `All implemented tests passed: no`, a FAIL verdict, a dirty tree or a different head is not evidence that the pushed head passed.
+A failure takes precedence over an incomplete test, so a run with a failed test has the verdict FAIL. `All implemented tests passed: no`, a FAIL verdict, a dirty tree or a head with a different tree is not evidence that the pushed head passed.
 
 A test that also fails at the base does not block the push, provided every other implemented test passes. The summary then shows `All implemented tests passed: no` and the verdict FAIL. Report that result as it is, with the failing test, its tracking issue, and the summary of a full run at the base that fails the same test. Any other failure blocks the push.
 
 ### Verifiers
 
-A verifier reads the `summary.md` of a full run, at the path the implementer reports, instead of running the full suite again. If no push in the PR changed code in the areas above, no full run is required. Otherwise the verifier reads the summary for the latest push that did, and matches its `Git:` line to that push's head. Later pushes outside those areas need no other full run. The verifier checks the lines above, or the base-failure exception, then runs only the specs its own checks need. If that full run is missing, the implementer still owes it.
+A verifier reads the `summary.md` of a full run, at the path the implementer reports, instead of running the full suite again. If no push in the PR changed code in the areas above, no full run is required. Otherwise the verifier reads the summary for the latest push that did, and matches its `Git:` line to that push's head, or its tree to that head's tree. Later pushes outside those areas need no other full run. The verifier checks the lines above, or the base-failure exception, then runs only the specs its own checks need. If that full run is missing, the implementer still owes it.
 
 ### Run time and background commands
 
