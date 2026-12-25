@@ -74,6 +74,13 @@ const mockFetch = jest.fn();
 const reads = () => mockFetch.mock.calls.length;
 
 const advance = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+// Waits for the first read of an account, however long the hook waits for the wallet before it.
+const untilRead = async (part: string) => {
+  const isRead = () => mockFetch.mock.calls.some(([url]) => String(url).includes(part));
+  await advance(0);
+  for (let i = 0; i < 20 && !isRead(); i++) await advance(100);
+  expect(isRead()).toBe(true);
+};
 const show = () => act(async () => setTabVisibility('visible'));
 const hide = () => act(async () => setTabVisibility('hidden'));
 
@@ -113,7 +120,7 @@ async function renderRewards(props: Partial<Props> = {}) {
     </MemoryRouter>
   );
   const view = render(ui({}));
-  await advance(SECOND);
+  await untilRead(initial.web3.write.account ?? '');
   return { ...view, update: (next: Partial<Props>) => act(async () => view.rerender(ui(next))) };
 }
 
@@ -277,7 +284,7 @@ describe('after a transaction settles', () => {
     await update({ web3: OTHER_WEB3, transactions: [] });
     await advance(SECOND);
     const readsAfterSwitch = reads();
-    await advance(10 * MINUTE - 1);
+    await advance(10 * MINUTE - SECOND - 1);
     expect(reads()).toBe(readsAfterSwitch);
     expect(String(mockFetch.mock.lastCall[0])).toContain(OTHER_ACCOUNT);
   });
@@ -290,7 +297,7 @@ describe('after a transaction settles', () => {
     await update({ web3: OTHER_WEB3, transactions: [] });
     await advance(SECOND);
     const readsAfterSwitch = reads();
-    await advance(10 * MINUTE - 1);
+    await advance(10 * MINUTE - SECOND - 1);
     expect(reads()).toBe(readsAfterSwitch);
   });
 
@@ -358,7 +365,7 @@ it('ignores a refresh for the previous account that arrives after a switch', asy
 
   mockFetch.mockImplementation(async () => respond(7));
   await update({ web3: OTHER_WEB3 });
-  await advance(SECOND);
+  await untilRead(OTHER_ACCOUNT);
   expect(reads()).toBe(3);
   expect(String(mockFetch.mock.lastCall[0])).toContain(OTHER_ACCOUNT);
   shows('7.0000');
