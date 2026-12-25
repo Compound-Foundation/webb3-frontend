@@ -13,6 +13,9 @@
   "rules": {
     // turn on errors for missing imports
     "import/no-unresolved": "error",
+    // tsc already rejects a missing export read through a namespace import. This rule parses every imported
+    // module to find the same errors, and took most of the lint's rule time.
+    "import/namespace": "off",
     // 'import/no-named-as-default-member': 'off',
     "import/order": [
       "error",
