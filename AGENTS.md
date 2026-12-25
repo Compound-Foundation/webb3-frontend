@@ -62,9 +62,10 @@ Do each task in its own Git worktree on its own branch, cut from the latest `ori
 ```bash
 git fetch origin
 git worktree add -b <branch> ../webb3-frontend-<branch-slug> origin/main
-cd ../webb3-frontend-<branch-slug> && yarn install
+cd ../webb3-frontend-<branch-slug> && node scripts/worktree-install.js
 ```
 
 - Put the worktree beside the main checkout, not inside it. `tsconfig.json` includes every `.ts` file below the root, and `yarn lint` lints `.`. A worktree inside the checkout is then type-checked and linted with it. Jest skips only `.claude/`.
-- A new worktree holds tracked files only. Run `yarn install` in it, and copy any `.env.local` or `.env.stage.local` you need from the main checkout.
+- A new worktree holds tracked files only. Run `node scripts/worktree-install.js` in it, and copy any `.env.local` or `.env.stage.local` you need from the main checkout.
+- `scripts/worktree-install.js` clones a snapshot of an earlier clean install when `package.json`, `yarn.lock` and the Node version match, then lets Yarn check it. Otherwise it runs `yarn install --frozen-lockfile` and saves the snapshot under `~/.cache/webb3-frontend/node-modules`. Snapshots work on macOS only. Never edit files in a snapshot: later worktrees copy them.
 - Reuse the worktree when you return to the task. After the PR merges, remove it with `git worktree remove ../webb3-frontend-<branch-slug>` and delete the branch.
