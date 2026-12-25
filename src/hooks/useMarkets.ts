@@ -125,8 +125,20 @@ export function summaryToMarkets(summaries: LatestMarketSummaryResponse[]): Mark
   };
 }
 
+let hasRequestedSummary = false;
+
+// The HTML entries preload the summary, and the page's first request uses that response. WebKit answers every
+// later plain fetch of the URL with it too, even a 500, so a retry would never recover and a refetch would miss
+// a market status that disables writes. `no-cache` makes each later request reach the server.
+function requestLatestMarketSummary(): Promise<Response> {
+  const init: RequestInit | undefined = hasRequestedSummary ? { cache: 'no-cache' } : undefined;
+  hasRequestedSummary = true;
+
+  return fetch(getLatestMarketSummaryEndpoint(), init);
+}
+
 async function fetchLatestMarketSummaries(): Promise<LatestMarketSummaryResponse[]> {
-  const response = await fetch(getLatestMarketSummaryEndpoint());
+  const response = await requestLatestMarketSummary();
 
   if (!response.ok) {
     throw new Error(`Latest market summary request failed with status ${response.status}`);

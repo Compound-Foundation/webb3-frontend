@@ -3,6 +3,13 @@
   <head>
     <title>Compound Transaction History</title>
     <meta charset="utf-8" />
+    <!-- The market summary (getLatestMarketSummaryEndpoint in src/helpers/urls.ts), which useMarkets fetches first. -->
+    <link
+      rel="preload"
+      as="fetch"
+      crossorigin="anonymous"
+      href="%VITE_V3_API_HOST%/market/all-networks/all-contracts/summary"
+    />
     <meta
       name="description"
       content="All your Compound III transactions in one place. Keep track of position changes, liquidations, contract approvals, and more across all supported markets and networks."

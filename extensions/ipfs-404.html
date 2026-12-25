@@ -3,6 +3,13 @@
   <head>
     <title>Compound Extensions</title>
     <meta charset="utf-8" />
+    <!-- The market summary (getLatestMarketSummaryEndpoint in src/helpers/urls.ts), which useMarkets fetches first. -->
+    <link
+      rel="preload"
+      as="fetch"
+      crossorigin="anonymous"
+      href="%VITE_V3_API_HOST%/market/all-networks/all-contracts/summary"
+    />
     <meta
       name="description"
       content="Extensions are optional add-ons, built by community developers, that enhance the Compound experience. Enabling extensions allows for new features to be added to your account–such as automation, composability with other DeFi protocols, or position management."
