@@ -26,7 +26,7 @@ import { useRewardsState } from '@hooks/useRewardsState';
 import { useSelectedMarketState } from '@hooks/useSelectedMarket';
 import { useSubmissionStore } from '@hooks/useSubmissionStore';
 import { useThemeManager } from '@hooks/useThemeManager';
-import { useTransactionManager } from '@hooks/useTransactionManager';
+import { delaysCometRefresh, useTransactionManager } from '@hooks/useTransactionManager';
 import { useSignWhenReady, useWrappedAction } from '@hooks/useWrappedAction';
 import { positionRefreshToken, useWrappedPosition } from '@hooks/useWrappedPosition';
 import { newestReceiptBlock, useWriteWrappedState } from '@hooks/useWriteWrappedState';
@@ -133,6 +133,7 @@ function App({ Component, pageProps }: any) {
     // Read again whenever a transaction is added or settles, such as a wrapped supply's approval,
     // from a block that shows the account's newest settled wrapper transaction.
     refreshToken: positionRefreshToken(transactions, settledTransactions),
+    isSettling: transactions.some(delaysCometRefresh),
     minBlock: newestReceiptBlock(wrappedAction.recovered.settled),
   });
   const wrappedWrite = useWriteWrappedState({

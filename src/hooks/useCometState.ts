@@ -27,6 +27,7 @@ import {
 } from '@helpers/sleuth/types';
 import { getStETHAccountState, isStETH, isWrappedStETH } from '@helpers/steth';
 import { delaysCometRefresh } from '@hooks/useTransactionManager';
+import { useVisiblePolling } from '@hooks/useVisiblePolling';
 import { useWaiter } from '@hooks/useWaiter';
 import {
   CometState,
@@ -45,6 +46,9 @@ import {
 
 import { queryCometData, sanitizeCollateralAssetName } from './useSelectedMarket';
 
+// The oldest state the app shows, and lets the user act on, when the tab comes back into view.
+const MAX_STATE_AGE_ON_RETURN_MS = 300_000; // 5 mins
+
 export function useCometState(
   web3: Web3,
   marketState: MarketDataState,
@@ -60,6 +64,17 @@ export function useCometState(
   const marketRef = useRef(marketState);
   const accountRef = useRef(web3.read.account);
   accountRef.current = web3.read.account;
+  // When the read behind the shown state started
+  const stateReadAt = useRef(0);
+  // On each return to the tab, states read before this time became too old to show
+  const oldestReadAt = useRef(0);
+  // Shows loading instead of balances read long before the return, until the next read arrives. The
+  // action queue keeps the queued actions and the open amount form meanwhile. While a transaction
+  // delays refreshes the state stays, because loading would last as long as the transaction does.
+  const dropOldState = () => {
+    if (refreshDelayingTransactions.length > 0 || stateReadAt.current >= oldestReadAt.current) return;
+    setState([StateType.Loading, undefined]);
+  };
 
   // When network is changed, immediately set state to loading and update the chainIdRef
   useEffect(() => {
@@ -71,6 +86,7 @@ export function useCometState(
   const refreshData = useCallback(
     async (account?: string) => {
       const marketStateData = marketState[1];
+      const readAt = Date.now();
 
       if (
         !!marketStateData &&
@@ -113,13 +129,20 @@ export function useCometState(
             async () => {
               // The update can be held back until transactions settle, and the user can pick
               // another market or account meanwhile, so both are checked again when it is applied.
-              if (requestedMarketAddress === marketRef.current[1]?.marketAddress && account === accountRef.current) {
+              // A result held back while the tab was hidden can be too old to show.
+              if (
+                requestedMarketAddress === marketRef.current[1]?.marketAddress &&
+                account === accountRef.current &&
+                readAt >= oldestReadAt.current
+              ) {
+                stateReadAt.current = readAt;
                 setState(newState);
               }
             },
             refreshDelayingTransactions
           );
         }
+        return true;
       }
     },
     [
@@ -132,8 +155,17 @@ export function useCometState(
     ]
   );
 
+  const readNow = useVisiblePolling(() => refreshData(web3.read.account), REFRESH_INTERVAL, {
+    isSettling: refreshDelayingTransactions.length > 0,
+    onReturn: () => {
+      oldestReadAt.current = Date.now() - MAX_STATE_AGE_ON_RETURN_MS;
+      dropOldState();
+    },
+  });
+
   useEffect(() => {
-    const intervalId = setInterval(() => refreshData(web3.read.account), REFRESH_INTERVAL);
+    // A transaction that settles on return no longer delays refreshes
+    dropOldState();
 
     // This part is tricky. On the initial page load, if the user's account details has loaded, then we immediately
     // get the selected market data, cache the sleuth query w/ the account param, and let useCometState re-use
@@ -145,17 +177,13 @@ export function useCometState(
     // 0.5 seconds is almost always enough (and helps provide the caching we're interested in), and if the web3 context
     // still hasn't loaded in, it's likely the user is simply not logged in.
     if (web3.read.account) {
-      refreshData(web3.read.account);
+      readNow();
     } else {
-      const timeoutId = setTimeout(() => refreshData(web3.read.account), 500);
+      const timeoutId = setTimeout(readNow, 500);
       // If the account does happen to load in, this effect's dependencies changes, and the timeout is invalidated,
       // which is good to prevent duplicate calls.
-      return () => {
-        clearInterval(intervalId);
-        clearInterval(timeoutId);
-      };
+      return () => clearInterval(timeoutId);
     }
-    return () => clearInterval(intervalId);
   }, [web3.read.account, refreshData]);
 
   /**

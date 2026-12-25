@@ -7,6 +7,7 @@ import { getMarketsByNetwork } from '@helpers/markets';
 import { PRICE_PRECISION, REWARDS_API_REFRESH_INTERVAL } from '@helpers/numbers';
 import { getAccountRewardsStateEndpoint, getMarketRewardsStateEndpoint } from '@helpers/urls';
 import { useMarkets } from '@hooks/useMarkets';
+import { useVisiblePolling } from '@hooks/useVisiblePolling';
 import {
   AccountRewardsState,
   MarketsByNetwork,
@@ -76,7 +77,7 @@ export function useRewardsState(web3: Web3, transactions: Transaction[]): Reward
     // @dev we delay the initial refresh so to wait for connected wallet to be ready
     // otherwise refreshData() is triggered twice on a connected wallet, once with an undefined account
     const timeoutId = setTimeout(() => {
-      refreshData();
+      readNow();
     }, 1000);
 
     return () => clearTimeout(timeoutId);
@@ -102,6 +103,7 @@ export function useRewardsState(web3: Web3, transactions: Transaction[]): Reward
       if (currentAccount === accountRef.current) {
         setState(updatedState);
       }
+      return true;
     } catch (error) {
       console.error('[useRewardsState] Failed to refresh rewards state:', error);
 
@@ -112,21 +114,20 @@ export function useRewardsState(web3: Web3, transactions: Transaction[]): Reward
             : prevState
         );
       }
+      return false;
     }
   }, [marketsByNetwork, marketsLoading]);
 
-  useEffect(() => {
-    const intervalId = setInterval(refreshData, REWARDS_API_REFRESH_INTERVAL);
-
-    return () => clearInterval(intervalId);
-  }, [refreshData]);
+  const readNow = useVisiblePolling(refreshData, REWARDS_API_REFRESH_INTERVAL, {
+    isSettling: transactions.length > 0,
+  });
 
   useEffect(() => {
     // Trigger an auto refresh only when pending transactions goes back to 0
     // If there are multiple pending, we are probably fine to wait until the
     // last transaction finishes
     if (stateRef.current[0] !== StateType.Loading && transactions.length === 0) {
-      refreshData();
+      readNow();
     }
   }, [transactions]);
 
