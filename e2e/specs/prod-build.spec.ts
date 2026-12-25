@@ -6,6 +6,7 @@
 //   the dev server, under its default NODE_ENV, skips screening. A connected wallet must fail closed.
 // - The second, the control, has the stub's endpoint and an allowed account. It must connect normally, so
 //   the other cases cannot pass merely because a production build fails to connect at all.
+//   It also shows when a visitor downloads the WalletConnect chunk, which only a production build emits.
 // - The third has no endpoint and NODE_ENV=development, as `NODE_ENV=development vite build` does. Vite derives
 //   DEV from NODE_ENV, so this build compiles DEV=true and PROD=false in mode production. The bypass also
 //   requires the dev server's `import.meta.hot`, which every build replaces with undefined, so a connected
@@ -36,6 +37,17 @@ const builtJavaScript = (outDir: string) =>
     .filter((name) => name.endsWith('.js'))
     .map((name) => fs.readFileSync(path.join(outDir, 'assets', name), 'utf8'))
     .join('\n');
+
+/** The name of the build's chunk that holds the WalletConnect provider, found by a server only it contacts. */
+const walletConnectChunk = (outDir: string) => {
+  const assets = path.join(outDir, 'assets');
+  const chunks = fs
+    .readdirSync(assets)
+    .filter((name) => name.endsWith('.js'))
+    .filter((name) => fs.readFileSync(path.join(assets, name), 'utf8').includes('pulse.walletconnect.org'));
+  expect(chunks, 'one chunk holds the WalletConnect provider').toHaveLength(1);
+  return chunks[0];
+};
 
 const production = (manifest: Manifest) => {
   if (manifest.production.isSkipped) throw new Error('production builds were skipped');
@@ -116,6 +128,36 @@ test.describe('production build with the screening endpoint (control)', { tag: [
     expect(getAddress((request.params as [{ from: string }])[0].from)).toBe(address);
     await wallet.reject(request.id);
     expect(consoleMessages.filter((message) => message.includes(BYPASS_WARNING))).toEqual([]);
+  });
+
+  test('downloads WalletConnect only once the user chooses it', async ({ page, manifest }) => {
+    const chunk = walletConnectChunk(production(manifest).allowed.outDir);
+    const requests: string[] = [];
+    page.on('request', (request) => requests.push(request.url()));
+    await openApp(page);
+    await page.waitForLoadState('networkidle');
+    expect(requests.some((url) => url.includes('/assets/'))).toBe(true);
+    expect(requests.filter((url) => url.endsWith(chunk) || /walletconnect|web3modal/i.test(url))).toEqual([]);
+    await headerConnect(page).click();
+    const download = page.waitForResponse((response) => response.url().endsWith(chunk));
+    await page.getByText('WalletConnect', { exact: true }).click();
+    expect((await download).status()).toBe(200);
+  });
+
+  test('asks the user to reload when the WalletConnect chunk is gone', async ({ page, manifest }) => {
+    const chunk = walletConnectChunk(production(manifest).allowed.outDir);
+    await page.route(`**/${chunk}`, (route) => route.fulfill({ status: 404 }));
+    // On mobile the header follows the scroll, so the user can connect with the top of the page out of view.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await openApp(page);
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await page.locator('.button--connect-wallet--mobile').click();
+    await page.getByText('WalletConnect', { exact: true }).click();
+    await expect(
+      page.getByText('WalletConnect could not be loaded. Please reload the page and try again.')
+    ).toBeInViewport();
+    expect(await storedConnector(page)).toBeNull();
   });
 });
 
