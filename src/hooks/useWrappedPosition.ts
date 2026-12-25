@@ -12,6 +12,7 @@ import {
   waitForBlock,
   WrappedPosition,
 } from '@helpers/wrappedPositions';
+import { useVisiblePolling } from '@hooks/useVisiblePolling';
 import { SettledTransaction, Transaction } from '@types';
 
 export type WrappedPositionReader = (
@@ -61,6 +62,7 @@ export function useWrappedPosition({
   account,
   provider,
   refreshToken,
+  isSettling,
   minBlock,
   blockWait = DEFAULT_BLOCK_WAIT,
   read = readWithMulticall,
@@ -70,6 +72,8 @@ export function useWrappedPosition({
   provider: JsonRpcProvider | undefined;
   /** Any value that changes whenever the position needs reading again, such as after a transaction. */
   refreshToken?: unknown;
+  /** Whether a transaction is pending, which changes `refreshToken` once it settles. */
+  isSettling?: boolean;
   /**
    * The block a read waits for, such as the block of a wrapper transaction that just settled. A
    * read waits for the provider to reach it, and reads anyway after `blockWait`: the timed refresh
@@ -99,9 +103,10 @@ export function useWrappedPosition({
 
   // Starts a read with the latest render's inputs. The key covers the market and the account,
   // so they cannot differ from the ones the key was made from.
-  const startRead = useRef<() => void>(() => undefined);
+  const startRead = useRef<() => Promise<boolean> | undefined>(() => undefined);
   startRead.current = () => {
-    if (readKey === undefined || market === undefined || account === undefined || provider === undefined) return;
+    if (readKey === undefined || market === undefined || account === undefined || provider === undefined)
+      return undefined;
     const id = ++requestId.current;
     const key = readKey;
     isReading.current = true;
@@ -111,20 +116,30 @@ export function useWrappedPosition({
       if (id !== requestId.current) return;
       isReading.current = false;
       setStored({ key, state });
-      if (isRefreshQueued.current) startRead.current();
+      if (isRefreshQueued.current) readNow();
     };
     const reading =
       minBlock === undefined
         ? read(provider, market, account)
         : waitForBlock(provider, minBlock, blockWait).then(() => read(provider, market, account));
-    reading.then(
-      (position) => finish({ status: 'loaded', position }),
+    return reading.then(
+      (position) => {
+        finish({ status: 'loaded', position });
+        return true;
+      },
       (error) => {
         if (id === requestId.current) console.error('Wrapped position read failed:', error);
         finish({ status: 'error', message: WRAPPED_POSITION_READ_FAILED });
+        return false;
       }
     );
   };
+
+  // A timed refresh or a catch-up never cancels a read in flight, so a read slower than the refresh
+  // interval still finishes. It is skipped while a read is running.
+  const readNow = useVisiblePolling(() => (isReading.current ? undefined : startRead.current()), REFRESH_INTERVAL, {
+    isSettling,
+  });
 
   // A new key, provider or retry makes any read in flight obsolete, so it starts over. The effect
   // also clears the stored position. Otherwise a return to an earlier key shows that key's old
@@ -132,33 +147,21 @@ export function useWrappedPosition({
   useEffect(() => {
     isReading.current = false;
     setStored(undefined);
-    startRead.current();
+    readNow();
     return () => {
       requestId.current++;
       isReading.current = false;
     };
   }, [readKey, provider, attempt]);
 
-  // A refresh never cancels a read in flight, so a read slower than the refresh interval still
-  // finishes. A refresh asked for by a transaction runs once the current read finishes. A timed
-  // refresh is skipped while a read is running.
-  const refresh = useRef((queueIfReading: boolean) => {
-    if (!isReading.current) startRead.current();
-    else if (queueIfReading) isRefreshQueued.current = true;
-  });
-
+  // A refresh asked for by a transaction runs once the current read finishes.
   const lastRefreshToken = useRef(refreshToken);
   useEffect(() => {
     if (Object.is(lastRefreshToken.current, refreshToken)) return;
     lastRefreshToken.current = refreshToken;
-    refresh.current(true);
+    if (isReading.current) isRefreshQueued.current = true;
+    else readNow();
   }, [refreshToken]);
-
-  useEffect(() => {
-    if (readKey === undefined) return;
-    const intervalId = setInterval(() => refresh.current(false), REFRESH_INTERVAL);
-    return () => clearInterval(intervalId);
-  }, [readKey]);
 
   const retry = useCallback(() => {
     if (readKey !== undefined) setStored({ key: readKey, state: { status: 'loading' } });
