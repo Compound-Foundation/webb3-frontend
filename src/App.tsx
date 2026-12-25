@@ -61,7 +61,7 @@ function App({ Component, pageProps }: any) {
     submitTransaction,
     clearTransactions,
   } = useTransactionManager(web3);
-  const rewardsState = useRewardsState(web3, transactions);
+  const { rewardsState, refreshOldRewards } = useRewardsState(web3, transactions);
   const { theme, setTheme } = useThemeManager();
   const themeRef = useRef(theme);
 
@@ -284,6 +284,7 @@ function App({ Component, pageProps }: any) {
                 onWalletDisconnect={() => {
                   web3.disconnectWallet();
                 }}
+                onRewardsOpen={refreshOldRewards}
               />
               <ConnectWalletModal
                 isOpen={showConnectWalletModal}

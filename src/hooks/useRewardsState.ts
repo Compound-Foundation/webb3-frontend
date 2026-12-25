@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Web3 } from '@contexts/Web3Context';
 import { convertApiResponse } from '@helpers/functions';
 import { getMarketsByNetwork } from '@helpers/markets';
-import { PRICE_PRECISION, REWARDS_API_REFRESH_INTERVAL } from '@helpers/numbers';
+import { PRICE_PRECISION, REWARDS_API_CACHE_WINDOW, REWARDS_API_REFRESH_INTERVAL } from '@helpers/numbers';
 import { getAccountRewardsStateEndpoint, getMarketRewardsStateEndpoint } from '@helpers/urls';
 import { useMarkets } from '@hooks/useMarkets';
 import { useVisiblePolling } from '@hooks/useVisiblePolling';
@@ -53,11 +53,21 @@ type MarketsWithPriceFeeds = [
   }
 ][];
 
+// The read right after a transaction settles can return the rewards from before it, so they are read
+// once more when the API's answer from that time has expired.
+const FOLLOW_UP_DELAY_MS = REWARDS_API_CACHE_WINDOW + 60_000;
+
 function areRewardsSupported(chainInformation: ChainInformation) {
   return chainInformation.extraPriceFeeds.rewards && Object.keys(chainInformation.extraPriceFeeds.rewards).length > 0;
 }
 
-export function useRewardsState(web3: Web3, transactions: Transaction[]): RewardsState {
+type Rewards = {
+  rewardsState: RewardsState;
+  /** Reads the rewards again if they are old enough for the API to have newer ones. */
+  refreshOldRewards: () => void;
+};
+
+export function useRewardsState(web3: Web3, transactions: Transaction[]): Rewards {
   const [state, setState] = useState<RewardsState>([StateType.Loading]);
   const maybeAccount = web3.write.account;
   const accountRef = useRef(maybeAccount);
@@ -92,9 +102,10 @@ export function useRewardsState(web3: Web3, transactions: Transaction[]): Reward
     }
 
     const currentAccount = accountRef.current;
-    if (currentAccount === undefined && stateRef.current[0] === StateType.NoWallet) {
+    if (currentAccount === undefined && stateRef.current[0] === StateType.NoWallet && stateRef.current[1]?.length) {
       // If the user has no wallet connect and we already loaded the market state then
-      // we should not be doing a refresh since nothing should change.
+      // we should not be doing a refresh since nothing should change. After a failed load
+      // the list is empty, and is read again.
       return;
     }
 
@@ -120,7 +131,29 @@ export function useRewardsState(web3: Web3, transactions: Transaction[]): Reward
 
   const readNow = useVisiblePolling(refreshData, REWARDS_API_REFRESH_INTERVAL, {
     isSettling: transactions.length > 0,
+    onReturn: () => readFollowUp(),
+    retriesEveryRead: true,
   });
+
+  const followUpId = useRef<ReturnType<typeof setTimeout>>();
+  const isFollowUpDue = useRef(false);
+  // The account whose transactions are pending, so that a switch does not count as settling them.
+  const pendingAccount = useRef<string>();
+
+  const readFollowUp = () => {
+    if (!isFollowUpDue.current || document.visibilityState === 'hidden') return;
+    isFollowUpDue.current = false;
+    // A read from after the API's answer expired, such as on opening the dropdown, will do.
+    readNow(FOLLOW_UP_DELAY_MS - REWARDS_API_CACHE_WINDOW);
+  };
+
+  const cancelFollowUp = () => {
+    clearTimeout(followUpId.current);
+    isFollowUpDue.current = false;
+  };
+
+  // The switch to another account reads that account's rewards itself.
+  useEffect(() => cancelFollowUp, [maybeAccount]);
 
   useEffect(() => {
     // Trigger an auto refresh only when pending transactions goes back to 0
@@ -129,9 +162,24 @@ export function useRewardsState(web3: Web3, transactions: Transaction[]): Reward
     if (stateRef.current[0] !== StateType.Loading && transactions.length === 0) {
       readNow();
     }
+
+    if (transactions.length > 0) {
+      pendingAccount.current = maybeAccount;
+      return;
+    }
+    if (maybeAccount !== undefined && pendingAccount.current === maybeAccount) {
+      cancelFollowUp();
+      followUpId.current = setTimeout(() => {
+        isFollowUpDue.current = true;
+        readFollowUp();
+      }, FOLLOW_UP_DELAY_MS);
+    }
+    pendingAccount.current = undefined;
   }, [transactions]);
 
-  return state;
+  const refreshOldRewards = useCallback(() => readNow(REWARDS_API_CACHE_WINDOW), [readNow]);
+
+  return { rewardsState: state, refreshOldRewards };
 }
 
 const getState = async (marketsByNetwork: MarketsByNetwork, maybeAccount?: string): Promise<RewardsState> => {

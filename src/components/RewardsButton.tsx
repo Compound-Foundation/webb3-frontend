@@ -22,6 +22,7 @@ import { SimpleLink } from './SimpleLink';
 export type RewardsButtonProps = {
   web3: Web3;
   mobile?: boolean;
+  onOpen: () => void;
   onClaimClicked?: () => void;
 };
 
@@ -29,7 +30,7 @@ type ExpandedState = {
   [chainId: string]: boolean;
 };
 
-const RewardsButton = ({ web3, mobile = false, onClaimClicked = () => undefined }: RewardsButtonProps) => {
+const RewardsButton = ({ web3, mobile = false, onOpen, onClaimClicked = () => undefined }: RewardsButtonProps) => {
   const { addOrUpdateAction, queueActions } = useContext(getActionQueueContext());
   const { selectedMarket, selectMarketByAddress } = useContext(getSelectedMarketContext());
   const state = useContext(RewardsStateContext);
@@ -153,6 +154,7 @@ const RewardsButton = ({ web3, mobile = false, onClaimClicked = () => undefined 
 
     const onClickDropdown = () => {
       if (web3.write.account) {
+        if (!dropdownActive) onOpen();
         setDropdownActive(!dropdownActive);
       }
     };

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef } from 'react';
 
 const FIRST_RETRY_MS = 5_000;
 
+const isWithin = (startedAt: number | undefined, age: number) =>
+  startedAt !== undefined && Date.now() - startedAt <= age;
+
 /**
  * Calls `read` every `interval` while the tab is visible. Ticks are skipped while it is hidden. On
  * return, the data is read at once if the last successful read started more than one interval ago,
@@ -12,24 +15,32 @@ const FIRST_RETRY_MS = 5_000;
  *
  * The returned function reads now, hidden or not. The caller uses it for the first read, and whenever
  * the source changed or a transaction settled: a read from before that no longer counts as fresh.
+ * Given `unlessWithin`, it does nothing if the last successful read, or one in flight, started no
+ * longer ago than that.
  *
  * `isSettling` says that a transaction is pending, after which the caller reads again. A catch-up is
  * left to that read, or to the next tick, so that the data is not read twice.
+ *
+ * `retriesEveryRead` retries any failed read as a failed catch-up is, for an interval too long to wait out.
  */
 export function useVisiblePolling(
   read: () => Promise<boolean | undefined> | undefined,
   interval: number,
-  { isSettling = false, onReturn }: { isSettling?: boolean; onReturn?: () => void } = {}
-): () => void {
-  const live = useRef({ read, isSettling, onReturn });
-  live.current = { read, isSettling, onReturn };
+  {
+    isSettling = false,
+    onReturn,
+    retriesEveryRead = false,
+  }: { isSettling?: boolean; onReturn?: () => void; retriesEveryRead?: boolean } = {}
+): (unlessWithin?: number) => void {
+  const live = useRef({ read, isSettling, onReturn, retriesEveryRead });
+  live.current = { read, isSettling, onReturn, retriesEveryRead };
 
   // When the last successful read started, or undefined if none has succeeded since `readNow`.
   const freshAt = useRef<number>();
   const inFlight = useRef<{ startedAt: number }>();
   // Counts `readNow` calls, so that a read started before the latest one does not count.
   const generation = useRef(0);
-  // How many reads failed since the return, or undefined when no catch-up is owed.
+  // How many reads failed since the return, or undefined when a failure is not retried.
   const failures = useRef<number>();
   const intervalId = useRef<ReturnType<typeof setInterval>>();
   const retryId = useRef<ReturnType<typeof setTimeout>>();
@@ -40,6 +51,7 @@ export function useVisiblePolling(
     const reading = live.current.read();
     if (reading === undefined) return;
     inFlight.current = request;
+    if (live.current.retriesEveryRead) failures.current ??= 0;
 
     const finish = (isRead: boolean | undefined) => {
       if (inFlight.current === request) inFlight.current = undefined;
@@ -69,10 +81,9 @@ export function useVisiblePolling(
   }, [interval, start]);
 
   const catchUp = useCallback(() => {
-    const isRecent = (startedAt: number | undefined) => startedAt !== undefined && Date.now() - startedAt <= interval;
-    if (document.visibilityState === 'hidden' || isRecent(freshAt.current)) return;
+    if (document.visibilityState === 'hidden' || isWithin(freshAt.current, interval)) return;
     failures.current ??= 0;
-    if (isRecent(inFlight.current?.startedAt)) return;
+    if (isWithin(inFlight.current?.startedAt, interval)) return;
     if (live.current.isSettling && freshAt.current !== undefined) return;
     restartInterval();
     start();
@@ -96,12 +107,22 @@ export function useVisiblePolling(
     };
   }, [catchUp, restartInterval]);
 
-  return useCallback(() => {
-    generation.current++;
-    freshAt.current = undefined;
-    inFlight.current = undefined;
-    clearTimeout(retryId.current);
-    restartInterval();
-    start();
-  }, [start, restartInterval]);
+  return useCallback(
+    (unlessWithin?: number) => {
+      if (
+        unlessWithin !== undefined &&
+        (isWithin(freshAt.current, unlessWithin) || isWithin(inFlight.current?.startedAt, unlessWithin))
+      ) {
+        return;
+      }
+      generation.current++;
+      freshAt.current = undefined;
+      inFlight.current = undefined;
+      if (live.current.retriesEveryRead) failures.current = undefined;
+      clearTimeout(retryId.current);
+      restartInterval();
+      start();
+    },
+    [start, restartInterval]
+  );
 }

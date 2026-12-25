@@ -28,9 +28,17 @@ export type HeaderProps = {
   clearTransactions: () => void;
   onConnectWalletClick: () => void;
   onWalletDisconnect: () => void;
+  onRewardsOpen: () => void;
 };
 
-const Header = ({ web3, transactions, clearTransactions, onConnectWalletClick, onWalletDisconnect }: HeaderProps) => {
+const Header = ({
+  web3,
+  transactions,
+  clearTransactions,
+  onConnectWalletClick,
+  onWalletDisconnect,
+  onRewardsOpen,
+}: HeaderProps) => {
   const [mobileNavActive, setMobileNavActive] = useState(false);
   const [mobileWalletActive, setMobileWalletActive] = useState(false);
   const { selectedMarket } = useContext(getSelectedMarketContext());
@@ -106,7 +114,7 @@ const Header = ({ web3, transactions, clearTransactions, onConnectWalletClick, o
           <div className="header__content__right">
             <div className="header__buttons">
               {!hideMarketSelector && <MarketSelector />}
-              <RewardsButton web3={web3} />
+              <RewardsButton web3={web3} onOpen={onRewardsOpen} />
               <WalletButton
                 transactions={transactions}
                 clearTransactions={clearTransactions}
@@ -258,6 +266,7 @@ const Header = ({ web3, transactions, clearTransactions, onConnectWalletClick, o
             <RewardsButton
               mobile
               web3={web3}
+              onOpen={onRewardsOpen}
               onClaimClicked={() => {
                 setMobileWalletActive(false);
               }}
