@@ -42,14 +42,15 @@ const Header = ({ web3, transactions, clearTransactions, onConnectWalletClick, o
 
   const hideMarketSelector = ['/vote', '/markets', '/rewards'].some((path) => window.location.pathname.includes(path));
 
-  const { state } = useTransactionHistory(web3, RECENT_NUM);
+  const { state } = useTransactionHistory(web3, RECENT_NUM, { enabled: mobileWalletActive });
   const [transactionsStateType, transactionsState] = state;
 
   type trxHistoryItemOrNone = TransactionHistoryItem | undefined;
   const validTrxDataItems: trxHistoryItemOrNone[] = (transactionsState?.items || []).slice(0, 3);
 
   const recentTrxHistoryRows = validTrxDataItems;
-  if (transactionsStateType === StateType.Loading) {
+  // The closed overlay is transparent, not removed, so loading rows would keep animating in it
+  if (mobileWalletActive && transactionsStateType === StateType.Loading) {
     for (let i = validTrxDataItems.length; i < 3; i++) {
       recentTrxHistoryRows.push(undefined);
     }

@@ -83,7 +83,7 @@ const WalletButton = ({
   const ref = useRef(null);
   useOnClickOutside(ref, () => setDropdownActive(false));
 
-  const { state, refreshData } = useTransactionHistory(web3, RECENT_NUM);
+  const { state, refreshData } = useTransactionHistory(web3, RECENT_NUM, { enabled: dropdownActive });
   const [transactionsStateType, transactionsState] = state;
   const trxRef = useRef(transactions.length || 0);
 

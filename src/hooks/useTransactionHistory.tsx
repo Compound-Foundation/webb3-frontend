@@ -118,7 +118,8 @@ const fetchTransactions = async (account: string, cursor?: string, limit?: numbe
   return convertApiResponse<TransactionHistoryApiResponse>(rawData);
 };
 
-export const useTransactionHistory = (web3: Web3, limit = LIMIT) => {
+// `enabled: false` stops only the requests. The cache and the state still follow the connected account.
+export const useTransactionHistory = (web3: Web3, limit = LIMIT, { enabled = true }: { enabled?: boolean } = {}) => {
   const accountRef = useRef(web3.write.account);
 
   // param for testing. in future we will pass markets based on filter criteria
@@ -160,11 +161,17 @@ export const useTransactionHistory = (web3: Web3, limit = LIMIT) => {
   }, [web3.write.account]);
 
   const refreshData = useCallback(async () => {
-    web3.write.account === undefined ? setState([StateType.NoWallet]) : loadMore(web3.write.account, '', [], limit);
-  }, [web3.write.account]);
+    if (web3.write.account === undefined) {
+      setState([StateType.NoWallet]);
+    } else if (enabled) {
+      loadMore(web3.write.account, '', [], limit);
+    }
+  }, [web3.write.account, enabled]);
 
   const loadMore = async (account: string, cursor: string, items: TransactionHistoryItem[], limit: number = LIMIT) => {
     const data = await fetchTransactions(account, cursor, limit, useTestnet);
+    // With requests disabled, no later response would replace a previous account's history
+    if (account !== accountRef.current) return;
     const mergedItems = [...new Set([...items, ...data.items])];
     mergedItems.sort((a, b) => b.timestamp - a.timestamp);
 
@@ -188,8 +195,9 @@ export const useTransactionHistory = (web3: Web3, limit = LIMIT) => {
 
   // we periodically pull new data to catch non-UI triggered transactions
   useEffect(() => {
-    const intervalId = setInterval(refreshData, TRANSACTIONS_REFRESH_INTERVAL);
     refreshData();
+    if (!enabled) return;
+    const intervalId = setInterval(refreshData, TRANSACTIONS_REFRESH_INTERVAL);
     return () => clearInterval(intervalId);
   }, [refreshData]);
 
