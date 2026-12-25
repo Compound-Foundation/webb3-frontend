@@ -28,6 +28,7 @@ jobs:
         uses: actions/checkout@v2
 
       - name: Install Node.js
+        id: node
         uses: actions/setup-node@v3
         with:
           node-version: '25'
@@ -36,8 +37,29 @@ jobs:
       - name: Enable Corepack
         run: corepack enable
 
+      # Branch previews restore node_modules. main builds are production candidates, so they always install from
+      # the lockfile and never use files another run cached. On main this step only looks the entry up, and
+      # downloads nothing.
+      - name: Restore node_modules (previews only)
+        id: modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: preview-node-modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('yarn.lock', 'package.json') }}
+          lookup-only: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Install Node Dependencies
-        run: yarn install
+        if: github.ref == 'refs/heads/main' || steps.modules.outputs.cache-hit != 'true'
+        run: yarn install --frozen-lockfile
+
+      # main saves too, because a new branch can restore only what main saved. Saved before any repository code
+      # runs, so the entry holds only what the install wrote.
+      - name: Save node_modules
+        if: steps.modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: ${{ steps.modules.outputs.cache-primary-key }}
 
       - name: Build App
         run: yarn run build
