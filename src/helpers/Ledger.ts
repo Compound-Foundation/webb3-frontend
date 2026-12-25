@@ -1,5 +1,5 @@
 import { Eip1193Bridge } from '@ethersproject/experimental';
-import Eth from '@ledgerhq/hw-app-eth';
+import type Eth from '@ledgerhq/hw-app-eth';
 import Transport from '@ledgerhq/hw-transport';
 import TransportWebUSB from '@ledgerhq/hw-transport-webusb';
 import { Connector, createConnector } from '@wagmi/core';
@@ -31,6 +31,28 @@ function getChainOrThrow(config: { chains: readonly Chain[] }, chainId?: number)
   return chain;
 }
 
+// Opens the device and runs `use` with its transport and Ledger's Ethereum client. If anything fails once the
+// device is open, this closes it, so it does not stay claimed. On success the caller must close the transport.
+//
+// The client bundles hundreds of kilobytes of signature data, so it loads only when a Ledger is used. The
+// download starts first but is awaited last: the browser's USB prompt needs a recent click, which a slow
+// download could outlast. The import is not cached here, so a retry requests a failed download again.
+async function openLedger<T>(use: (transport: Transport, eth: Eth) => T | Promise<T>): Promise<T> {
+  const ethModule = import('@ledgerhq/hw-app-eth');
+  // If the device fails to open, nothing awaits the import. Its failure must not go unhandled.
+  ethModule.catch(() => undefined);
+
+  const transport = await TransportWebUSB.create();
+  try {
+    const { default: LedgerEth } = await ethModule;
+    return await use(transport, new LedgerEth(transport));
+  } catch (error) {
+    // Report the original failure, even if the device cannot be closed either.
+    await transport.close().catch(() => undefined);
+    throw error;
+  }
+}
+
 // helper for connect() and setup()
 // find chain; create new ethers provider; crearte new LedgerEip1193Bridge; set up transport
 async function setupProviderForChain(
@@ -46,17 +68,19 @@ async function setupProviderForChain(
   if (transport) {
     await transport.close();
   }
-  const newTransport = await TransportWebUSB.create();
 
-  const provider = new LedgerEip1193Bridge(
-    ethersProvider.getSigner(),
-    ethersProvider,
-    newTransport,
-    pathString,
-    chainId
-  );
+  return openLedger((newTransport, eth) => {
+    const provider = new LedgerEip1193Bridge(
+      ethersProvider.getSigner(),
+      ethersProvider,
+      newTransport,
+      eth,
+      pathString,
+      chainId
+    );
 
-  return { provider, transport: newTransport, chain };
+    return { provider, transport: newTransport, chain };
+  });
 }
 
 function parseTrxParams(params?: unknown[]): TrxParams {
@@ -98,13 +122,14 @@ export class LedgerEip1193Bridge extends Eip1193Bridge {
     signer: ethers.Signer,
     provider: ethers.providers.Provider,
     transport: Transport,
+    eth: Eth,
     pathString: string,
     networkId: number
   ) {
     super(signer, provider);
     this._provider = provider;
     this._transport = transport;
-    this._eth = new Eth(transport);
+    this._eth = eth;
     this._pathString = pathString;
     this._networkId = networkId;
   }
@@ -367,25 +392,24 @@ export function ledgerConnector() {
 }
 
 export async function getLedgerAddresses() {
-  const transport = await TransportWebUSB.create();
+  return openLedger(async (transport, eth) => {
+    const oldLedgerAddresses: [string, string][] = [];
+    for (const pathString of OLD_LEDGER_PATHS) {
+      const { address } = await eth.getAddress(pathString, false);
+      oldLedgerAddresses.push([pathString, address]);
+    }
 
-  const eth = new Eth(transport);
-  const oldLedgerAddresses: [string, string][] = [];
-  for (const pathString of OLD_LEDGER_PATHS) {
-    const { address } = await eth.getAddress(pathString, false);
-    oldLedgerAddresses.push([pathString, address]);
-  }
+    const newLedgerAddresses: [string, string][] = [];
+    for (const pathString of LEDGER_LIVE_PATHS) {
+      const { address } = await eth.getAddress(pathString, false);
+      newLedgerAddresses.push([pathString, address]);
+    }
 
-  const newLedgerAddresses: [string, string][] = [];
-  for (const pathString of LEDGER_LIVE_PATHS) {
-    const { address } = await eth.getAddress(pathString, false);
-    newLedgerAddresses.push([pathString, address]);
-  }
+    await transport.close();
 
-  await transport.close();
-
-  return {
-    legacyAddresses: oldLedgerAddresses,
-    liveAddresses: newLedgerAddresses,
-  };
+    return {
+      legacyAddresses: oldLedgerAddresses,
+      liveAddresses: newLedgerAddresses,
+    };
+  });
 }

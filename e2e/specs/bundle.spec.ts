@@ -2,6 +2,7 @@
 // control credential. It scans each production build this run made and, when one exists, the repository's
 // `dist/` from `yarn build`. The global teardown also scans the same outputs for every key the wallet made
 // and the private upstream URL and token, which only the runner holds (see stats.json and summary.md).
+// It also checks that visitors without a Ledger do not download Ledger's signature data at startup.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -47,6 +48,34 @@ function filesUnder(directory: string): string[] {
   });
 }
 
+/** The start of Ledger's mainnet ERC-20 signatures, which `@ledgerhq/hw-app-eth` bundles. */
+const LEDGER_SIGNATURES = (
+  JSON.parse(
+    fs.readFileSync(
+      path.join(
+        REPO_ROOT,
+        'node_modules/@ledgerhq/cryptoassets-evm-signatures/lib-es/data/evm/1/erc20-signatures.json'
+      ),
+      'utf8'
+    )
+  ) as string
+).slice(0, 200);
+
+/** The scripts a page loads at startup: those its HTML names, and everything they import statically. */
+function startupScripts(htmlFile: string): Set<string> {
+  const scripts = new Set<string>();
+  const add = (from: string, specifier: string) => {
+    const file = path.resolve(path.dirname(from), specifier);
+    if (scripts.has(file)) return;
+    scripts.add(file);
+    const code = fs.readFileSync(file, 'utf8');
+    for (const [, imported] of code.matchAll(/(?:from|import)\s*["'](\.[^"']+\.js)["']/g)) add(file, imported);
+  };
+  const html = fs.readFileSync(htmlFile, 'utf8');
+  for (const [, script] of html.matchAll(/(?:src|href)="(\.[^"]+\.js)"/g)) add(htmlFile, script);
+  return scripts;
+}
+
 test.describe('the production bundle', { tag: ['@AC10'] }, () => {
   test('holds no harness code, test key or control credential', async ({ manifest }) => {
     test.skip(manifest.production.isSkipped, 'the production builds were skipped');
@@ -79,6 +108,28 @@ test.describe('the production bundle', { tag: ['@AC10'] }, () => {
           }
         }
       }
+    }
+  });
+
+  test("loads Ledger's signature data only on demand", async ({ manifest }) => {
+    test.skip(manifest.production.isSkipped, 'the production builds were skipped');
+    if (manifest.production.isSkipped) return;
+    const output = manifest.production.allowed.outDir;
+    const files = filesUnder(output);
+    const holders = files.filter(
+      (file) => file.endsWith('.js') && fs.readFileSync(file, 'utf8').includes(LEDGER_SIGNATURES)
+    );
+    // The data must still be in the build, or this test would pass on a marker nothing contains.
+    expect(holders).not.toEqual([]);
+    const pages = files.filter((file) => file.endsWith('.html'));
+    expect(pages.length).toBeGreaterThan(1);
+    for (const page of pages) {
+      const scripts = startupScripts(page);
+      expect(scripts.size, path.relative(output, page)).toBeGreaterThan(0);
+      expect(
+        holders.filter((file) => scripts.has(file)),
+        path.relative(output, page)
+      ).toEqual([]);
     }
   });
 });
