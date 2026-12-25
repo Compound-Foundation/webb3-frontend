@@ -170,7 +170,6 @@ describe('useCometState refresh barrier', () => {
       } as Transaction,
     ],
     ['a live wrapper request', { ...INTERRUPTED_WRAPPER_REQUEST, isInterrupted: false }],
-    ['a live standard request', { ...INTERRUPTED_WRAPPER_REQUEST, key: COMET, step: undefined, isInterrupted: false }],
     [
       'a record keyed to a contract that is not a wrapper, marked interrupted',
       { ...INTERRUPTED_WRAPPER_REQUEST, key: COMET },

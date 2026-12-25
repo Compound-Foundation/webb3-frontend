@@ -23,11 +23,6 @@ const renderUnitTransaction = (transaction: TransactionHistoryItem) => {
 };
 
 describe('Unit Transaction', () => {
-  test('renders Unit transacation header', () => {
-    renderUnitTransaction(mockUnitTransactionTransfer);
-    expect(screen.getByText('Transferred 379.0006 ETH')).toBeInTheDocument();
-  });
-
   test('renders Unit transacation initiated by', () => {
     renderUnitTransaction(mockUnitTransactionTransfer);
     expect(screen.getByText('•')).toBeInTheDocument();

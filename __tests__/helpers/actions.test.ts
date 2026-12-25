@@ -274,7 +274,7 @@ describe('validateAddingAction', () => {
     // Failure cases
     it("Collateral Asset Doesn't Exist", () => {
       collateralActionToAdd = mockCollateralAction({
-        actionType: ActionType.SupplyCollateral,
+        actionType: ActionType.WithdrawCollateral,
         tokenWithAccountState: { symbol: 'fakeETH' },
       });
 

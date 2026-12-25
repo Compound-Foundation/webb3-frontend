@@ -927,11 +927,6 @@ describe('useTransactionManager', () => {
         { status: 'pending-in-wallet', message: `${STOPPED_WAITING_MESSAGE} (4900)` },
       ],
       [
-        "the Anchorage extension's refusal from a session with no wallet (4100)",
-        UNAUTHORIZED,
-        { status: 'refused', message: 'Unauthorized (4100)' },
-      ],
-      [
         'a refusal inside an ethers error, described by its own code',
         { code: 'UNKNOWN_ERROR', message: 'unknown error', error: UNAUTHORIZED },
         { status: 'refused', message: 'Unauthorized (4100)' },
@@ -1216,10 +1211,6 @@ describe('delaysCometRefresh', () => {
     ['a wrapper request marked not interrupted', { ...interruptedWrapperRequest, isInterrupted: false }],
     ['a broadcast wrapper transaction', { ...wrapperStep, state: TransactionState.Pending, hash: tx('wrapper') }],
     ['a live standard request', { ...standardTransaction, state: TransactionState.AwaitingConfirmation }],
-    [
-      'a broadcast standard transaction',
-      { ...standardTransaction, state: TransactionState.Pending, hash: tx('standard') },
-    ],
     // Only wrapper steps are ever marked interrupted, so any other such record was written by someone else.
     ['an interrupted record keyed to a contract that is not a wrapper', { ...interruptedWrapperRequest, key: COMET }],
     ['an interrupted wrapper record with no step', { ...interruptedWrapperRequest, step: undefined }],

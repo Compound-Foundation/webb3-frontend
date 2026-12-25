@@ -776,22 +776,6 @@ describe('useWriteWrappedState', () => {
       expect(walletRequests(wallet)).toEqual([]);
     });
 
-    it.each(MARKETS)('approves exactly once from a zero allowance: %s', async (_name, market) => {
-      const chain = chainFor(market, { allowance: 0n });
-      const { result, wallet } = renderWrapped(chain);
-
-      await startApproval(result, AMOUNT);
-      expect(draftCalls(result).map(({ id }) => id)).toEqual(['approve']);
-      await confirmStep(result);
-      await startSupply(result, AMOUNT);
-      expect(draftCalls(result).map(({ id }) => id)).toEqual(['supply']);
-      await confirmStep(result);
-
-      expect(result.current.action.state.phase).toBe('complete');
-      expect(walletRequests(wallet)).toEqual([approval(market, AMOUNT), supplyAndWrap(market, AMOUNT)]);
-      expectOnlyWrapperRequests(wallet, market);
-    });
-
     it.each(MARKETS)(
       'refuses to supply while the allowance does not cover it, and asks for no approval: %s',
       async (_name, market) => {

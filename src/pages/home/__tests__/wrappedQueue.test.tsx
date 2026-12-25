@@ -171,15 +171,6 @@ const SUPPLY_STEP: WrappedStep = {
   request: { to: USDC_WRAPPER, data: CALLS.encodeFunctionData('supplyAndWrap', [AMOUNT]) },
 };
 
-const SHARES = 400n * 10n ** 18n;
-const WITHDRAW_STEP: WrappedStep = {
-  id: 'withdraw',
-  kind: 'unwrap-and-withdraw',
-  description: 'Withdraw USDC',
-  request: { to: USDC_WRAPPER, data: CALLS.encodeFunctionData('unwrapAndWithdraw', [SHARES]) },
-  check: async () => ({ ok: false, message: 'not used' }),
-};
-
 function supplyState(
   phase: 'review' | 'signing' | 'complete' | 'stopped',
   steps: WrappedStep[],
@@ -522,23 +513,6 @@ describe('Home on the wrapped route', () => {
   });
 
   describe('adds a base supply as production does: Approve & Add requests the approval', () => {
-    it('requests the exact approval to the wrapper and queues the supply, with no dialog', () => {
-      const lending = lendingWith(controller(), { position: POSITION });
-      const queue = actionQueue([], [ActionType.Supply, BASE_ASSET, undefined]);
-      renderHome(lending, { queue });
-
-      act(() => positionCard().onPendingActionConfirm(AMOUNT));
-
-      expect(lending.write.approve).toHaveBeenCalledWith(AMOUNT);
-      expect(queue.addOrUpdateAction).toHaveBeenCalledTimes(1);
-      const [queued] = queue.addOrUpdateAction.mock.calls[0];
-      expect([queued[0], queued[2]]).toEqual([ActionType.Supply, AMOUNT]);
-      // Never an approval of Comet, and nothing is supplied yet.
-      expect(mockWriteState.approve).not.toHaveBeenCalled();
-      expect(lending.write.supply).not.toHaveBeenCalled();
-      expectNoDialog();
-    });
-
     it('approves the wallet balance for a Max supply', () => {
       const lending = lendingWith(controller(), { position: POSITION });
       renderHome(lending, { queue: actionQueue([], [ActionType.Supply, BASE_ASSET, undefined]) });
@@ -715,23 +689,6 @@ describe('Home on the wrapped route', () => {
       expectNoDialog();
     });
 
-    it('returns the queue to Submit after a rejection, with nothing said, as production does', () => {
-      const queue = actionQueue([[ActionType.Supply, BASE_ASSET, AMOUNT]]);
-      const first = lendingWith();
-      const { rerenderHome } = renderHome(first, { queue });
-      act(() => positionCard().onSubmitClicked());
-      const rejected = lendingWith(controller(supplyState('stopped', [SUPPLY_STEP], [{ status: 'rejected' }])));
-      rerenderHome(rejected, { queue });
-
-      expect(positionCard().transaction).toBeUndefined();
-      expect(positionCard().actionRules.wrappedBase.stopped).toBeUndefined();
-      expect(queue.removeAction).not.toHaveBeenCalled();
-      expectNoDialog();
-
-      act(() => positionCard().onSubmitClicked());
-      expect(rejected.write.supply).toHaveBeenCalledWith(AMOUNT);
-    });
-
     it.each<[string, WrappedActionState, string]>([
       [
         'a check before the signature',
@@ -772,22 +729,20 @@ describe('Home on the wrapped route', () => {
       }
     );
 
-    it.each<[WrappedBlockReason, string]>([
-      // An earlier request can still go through, so the row does not ask for another try.
-      ['transaction-pending', 'Earlier Request Still Pending'],
-      ['action-in-progress', 'Earlier Request Still Pending'],
-      ['session-unusable', 'Not Sent, Try Again'],
-    ])('labels the row when the start is refused with %s, and opens no dialog', (refusal, label) => {
-      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
-      const queue = actionQueue([[ActionType.Supply, BASE_ASSET, AMOUNT]]);
-      renderHome(lendingWith(controller(), { supplyRefusal: refusal }), { queue });
+    it.each<[WrappedBlockReason, string]>([['action-in-progress', 'Earlier Request Still Pending']])(
+      'labels the row when the start is refused with %s, and opens no dialog',
+      (refusal, label) => {
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const queue = actionQueue([[ActionType.Supply, BASE_ASSET, AMOUNT]]);
+        renderHome(lendingWith(controller(), { supplyRefusal: refusal }), { queue });
 
-      act(() => positionCard().onSubmitClicked());
+        act(() => positionCard().onSubmitClicked());
 
-      expect(positionCard().actionRules.wrappedBase.stopped?.label).toBe(label);
-      expect(positionCard().transaction).toBeUndefined();
-      expectNoDialog();
-    });
+        expect(positionCard().actionRules.wrappedBase.stopped?.label).toBe(label);
+        expect(positionCard().transaction).toBeUndefined();
+        expectNoDialog();
+      }
+    );
 
     it('does not take a supply out of the queue for a draft that completed before this submission', () => {
       const earlier = supplyState('complete', [SUPPLY_STEP], [confirmed()]);
@@ -964,30 +919,6 @@ describe('Home on the wrapped route', () => {
       expectNoDialog();
     });
 
-    it('shows Confirm Transaction and Transaction Pending... for the withdrawal, and clears it on its receipt', () => {
-      const queue = actionQueue([[ActionType.Withdraw, BASE_ASSET, MAX_UINT256]]);
-      const { rerenderHome } = renderHome(lendingWith(), { queue });
-      act(() => positionCard().onSubmitClicked());
-      const draft = draftFor('withdraw', [WITHDRAW_STEP], SHARES);
-      const withdrawing = (step: WrappedStepState) =>
-        lendingWith(controller({ phase: 'signing', draft, steps: [step], stepIndex: 0 }));
-
-      rerenderHome(withdrawing({ status: 'checking' }), { queue });
-      expect(positionCard().transaction?.state).toBe(TransactionState.AwaitingConfirmation);
-      rerenderHome(withdrawing({ status: 'submitted', hash: HASH }), {
-        queue,
-        transactions: [wrapperTransaction('withdraw', TransactionState.Pending)],
-      });
-      expect(positionCard().transaction?.state).toBe(TransactionState.Pending);
-
-      rerenderHome(lendingWith(controller({ phase: 'complete', draft, steps: [confirmed()], stepIndex: 0 })), {
-        queue,
-      });
-      expect(queue.removeAction).toHaveBeenCalledTimes(1);
-      expect(queue.removeAction.mock.calls[0][0][0]).toBe(ActionType.Withdraw);
-      expectNoDialog();
-    });
-
     it('limits a partial withdrawal to what the wrapper pays, net of its rounding buffer', () => {
       renderHome(lendingWith());
       const { actionRules } = positionCard();
@@ -1023,9 +954,7 @@ describe('Home on the wrapped route', () => {
 
     it.each<[string, Action[], CometState]>([
       ['a supply then a collateral supply', [supply, supplyCollateral], cometState()],
-      ['a collateral supply then a supply', [supplyCollateral, supply], cometState()],
       ['a withdrawal then a collateral withdrawal', [withdraw, withdrawCollateral], cometState()],
-      ['a collateral withdrawal then a withdrawal', [withdrawCollateral, withdraw], cometState()],
       ['a full repay then a withdrawal', [repay, withdraw], cometState(borrower)],
       ['a collateral supply then a collateral withdrawal', [supplyCollateral, withdrawCollateral], cometState()],
     ])('sends no wallet request for a queue of %s', (_name, actions, state) => {

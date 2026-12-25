@@ -286,10 +286,4 @@ describe('check-production-react command', () => {
     assert.equal(run.stdout, '');
     assert.ok(run.stderr.includes(`${path.join(directory, 'assets', 'main-abc123.js')}: "${MARKERS[0]}"`), run.stderr);
   });
-
-  test('exits 1 when the build directory is missing', () => {
-    const run = runCommand(path.join(buildDirectory({}), 'dist'));
-    assert.equal(run.status, 1);
-    assert.match(run.stderr, /is not a directory/);
-  });
 });

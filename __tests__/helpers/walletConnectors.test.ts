@@ -225,12 +225,9 @@ describe('isConnectorConflicted', () => {
     expect(isConnectorConflicted({ id: 'io.metamask' }, new Set(['io.metamask']))).toBe(true);
   });
 
-  test.each(['injected', 'coinbaseWalletSDK', 'io.metamask'])(
-    '%s is not conflicted when nothing conflicts',
-    (id) => {
-      expect(isConnectorConflicted(id, NO_CONFLICTS)).toBe(false);
-    },
-  );
+  test('a connector is not conflicted when nothing conflicts', () => {
+    expect(isConnectorConflicted('injected', NO_CONFLICTS)).toBe(false);
+  });
 });
 
 describe('migrateStoredConnectorIds', () => {

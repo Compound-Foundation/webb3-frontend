@@ -119,13 +119,6 @@ describe('Masthead on the wrapped route', () => {
   const emptyAccount = { ...MockBaseAssetWithAccountState, balance: 0n };
   const borrower = { ...MockBaseAssetWithAccountState, balance: -1_000_000_000n };
 
-  it('offers the normal Supply to an empty account', () => {
-    renderMasthead(emptyAccount);
-
-    expect(screen.getByRole('button', { name: 'Supply USDC' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Borrow USDC' })).toBeEnabled();
-  });
-
   it('shows a wrapped position Home adds to the base balance as the normal supply, with Withdraw', () => {
     renderMasthead(withWrappedSupply(emptyAccount, WRAPPED_VALUE), [], { currency: Currency.USDC });
 

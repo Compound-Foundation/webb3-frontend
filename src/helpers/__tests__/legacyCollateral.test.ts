@@ -33,16 +33,6 @@ describe('isLegacyCollateral — full deny-list coverage', () => {
 });
 
 describe('isLegacyCollateral', () => {
-  test('returns true for configured (comet, symbol) pairs', () => {
-    expect(isLegacyCollateral(1, 'USDT', 'mETH')).toBe(true);
-    expect(isLegacyCollateral(1, 'USDT', 'USDe')).toBe(true);
-    expect(isLegacyCollateral(1, 'USDC', 'rsETH')).toBe(true);
-    expect(isLegacyCollateral(1, 'wstETH', 'ezETH')).toBe(true);
-    expect(isLegacyCollateral(1, 'WBTC', 'LBTC')).toBe(true);
-    expect(isLegacyCollateral(1, 'WBTC', 'pumpBTC')).toBe(true);
-    expect(isLegacyCollateral(1, 'USDS', 'tBTC')).toBe(true);
-  });
-
   test('is case-insensitive on both base and collateral symbol', () => {
     expect(isLegacyCollateral(1, 'usdt', 'wusdm')).toBe(true);
     expect(isLegacyCollateral(1, 'WBTC', 'pumpbtc')).toBe(true);

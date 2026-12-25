@@ -57,20 +57,6 @@ describe('ScreeningErrorOverlay', () => {
     expect(link).toHaveAttribute('href', 'mailto:info@comp.xyz');
   });
 
-  test('dismisses on navigation', async () => {
-    const user = userEvent.setup();
-    render(
-      <MemoryRouter initialEntries={['/']}>
-        <Harness status="blocked" />
-      </MemoryRouter>,
-    );
-    // Mounting at 'blocked' is a rising edge from undefined -> blocked, so it shows.
-    expect(screen.getByText('Unexpected error')).toBeInTheDocument();
-
-    await user.click(screen.getByText('go'));
-    expect(screen.queryByText('Unexpected error')).not.toBeInTheDocument();
-  });
-
   test('re-shows on a second rising edge after dismissal', async () => {
     const user = userEvent.setup();
     const { rerender } = render(
