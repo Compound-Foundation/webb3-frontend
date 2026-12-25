@@ -247,7 +247,9 @@ describe('useRewardsState in a hidden tab', () => {
   });
 
   async function renderRewards(initialProps = { web3: WEB3, transactions: NONE }) {
-    const view = renderHook(({ web3, transactions }) => useRewardsState(web3, transactions), { initialProps });
+    const view = renderHook(({ web3, transactions }) => useRewardsState(web3, transactions).rewardsState, {
+      initialProps,
+    });
     await advance(1_000);
     return view;
   }
