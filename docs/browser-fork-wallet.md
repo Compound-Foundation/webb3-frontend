@@ -65,6 +65,14 @@ yarn test:browser:dev
 yarn test:browser e2e/specs/screening.spec.ts e2e/specs/prod-build.spec.ts
 ```
 
+Run `dev-server-security.spec.ts` in a command of its own, with `--no-deps`:
+
+```bash
+yarn test:browser e2e/specs/dev-server-security.spec.ts --project dev-server-security --no-deps
+```
+
+Its project depends on `dev`, and Playwright does not apply a file filter to a dependency. Naming the file without `--no-deps` therefore runs every dev-server spec first: 55 tests instead of one. Do not add `--no-deps` to a run that also selects `dev`, because the probe broadcasts error overlays to open dev pages.
+
 Add `prod-build.spec.ts` to a scoped run when the change touches screening, `envVars.ts` or the build, and leave out `--project dev`. Under `--project dev` or `yarn test:browser:dev`, `prod-build.spec.ts` and `bundle.spec.ts` are dropped without an error.
 
 A scoped run's summary says "Scoped run, INCOMPLETE" and names the tests it left out, or "Not an acceptance run, INCOMPLETE" when the harness could not list the full suite. A scoped run is never acceptance evidence.
