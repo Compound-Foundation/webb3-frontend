@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import { isMatch } from 'date-fns';
 import { getAddress } from 'ethers/lib/utils';
-import { useContext, useMemo } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
 
 import RewardsStateContext from '@contexts/RewardsStateContext';
 import { isNonStablecoinMarket } from '@helpers/baseAssetPrice';
@@ -27,6 +28,7 @@ import {
 } from '@types';
 
 const LATEST_SUMMARY_REFRESH_INTERVAL = 1000 * 60 * 10; // 10 minutes
+const NO_HISTORY: AggregatedHistoricalSummary[] = [];
 
 export function useMarketsOverviewState(): MarketOverviewState {
   const [marketsStateType, marketsState] = useMarkets();
@@ -34,12 +36,22 @@ export function useMarketsOverviewState(): MarketOverviewState {
   const markets = marketsStateType === StateType.Hydrated ? marketsState.markets : [];
   const institutionalMarkets = markets.filter((market) => market.institutional);
 
-  const { data: historicalMarketSummaries } = useQuery({
+  // Requested without waiting for the market list. Filtering and aggregating in `select` turns a malformed response
+  // into a query error, so the table still renders.
+  const { data: loadedHistory, isError: isHistoryError } = useQuery({
     queryKey: ['historicalMarketSummaries'],
-    queryFn: () => getHistoricalMarketSummaries(markets),
+    queryFn: () => fetchHistoricalMarketSummaries(),
+    select: useCallback(
+      (summaries: Record<string, unknown>[]) =>
+        marketsStateType === StateType.Hydrated
+          ? aggregateHistoricalMarketSummaries(marketsState.markets, summaries)
+          : undefined,
+      [marketsStateType, marketsState]
+    ),
     refetchInterval: LATEST_SUMMARY_REFRESH_INTERVAL,
-    enabled: marketsStateType === StateType.Hydrated,
   });
+  // A failed refetch keeps the history that loaded before it
+  const historicalMarketSummaries = loadedHistory ?? (isHistoryError ? NO_HISTORY : undefined);
 
   const { data: whitelistedSupplies } = useQuery({
     queryKey: [
@@ -52,11 +64,7 @@ export function useMarketsOverviewState(): MarketOverviewState {
   });
 
   return useMemo((): MarketOverviewState => {
-    if (
-      marketsStateType !== StateType.Hydrated ||
-      historicalMarketSummaries === undefined ||
-      whitelistedSupplies === undefined
-    ) {
+    if (marketsStateType !== StateType.Hydrated || whitelistedSupplies === undefined) {
       return [StateType.Loading];
     }
 
@@ -73,16 +81,28 @@ export function useMarketsOverviewState(): MarketOverviewState {
   }, [marketsStateType, marketsState, rewardsState, historicalMarketSummaries, whitelistedSupplies]);
 }
 
-const getHistoricalMarketSummaries = async (
+const fetchHistoricalMarketSummaries = async (includeTestnets = false): Promise<Record<string, unknown>[]> => {
+  const response = await fetch(getHistoricalMarketSummaryEndpoint(includeTestnets));
+
+  if (!response.ok) {
+    throw new Error(`Historical market summary request failed with status ${response.status}`);
+  }
+
+  return response.json();
+};
+
+/**
+ * Sums the listed markets' history by date.
+ * @throws when the response is malformed, or has a date or totals that the chart cannot draw
+ */
+const aggregateHistoricalMarketSummaries = (
   markets: MarketData[],
-  includeTestnets = false
-): Promise<AggregatedHistoricalSummary[]> => {
-  const historicalMarketSummariesResponse = await fetch(getHistoricalMarketSummaryEndpoint(includeTestnets));
-  const historicalMarketSummaries = await historicalMarketSummariesResponse.json();
-  const sanitizedHistoricalMarketSummaries: MarketSummary[] = historicalMarketSummaries
-    .map(convertApiResponse)
-    .filter(({ chainId, comet }: LatestMarketSummaryResponse) => getMarket(markets, chainId, comet.address))
-    .map((marketSummary: LatestMarketSummaryResponse) => sanitizeMarketSummary(markets, marketSummary));
+  historicalMarketSummaries: Record<string, unknown>[]
+): AggregatedHistoricalSummary[] => {
+  const sanitizedHistoricalMarketSummaries = historicalMarketSummaries
+    .map((marketSummary) => convertApiResponse(marketSummary) as LatestMarketSummaryResponse)
+    .filter(({ chainId, comet }) => getMarket(markets, chainId, comet.address))
+    .map((marketSummary) => sanitizeMarketSummary(markets, marketSummary));
 
   // Aggregate historical summaries by date
   const aggregatedHistoricalSummaries = sanitizedHistoricalMarketSummaries.reduce<AggregatedHistoricalSummary[]>(
@@ -106,6 +126,17 @@ const getHistoricalMarketSummaries = async (
     },
     []
   );
+
+  if (aggregatedHistoricalSummaries.some(({ date }) => !isMatch(date, 'yyyy-MM-dd'))) {
+    throw new Error('Historical market summary has an invalid date');
+  }
+  // The chart scales its bars to the highest collateral total
+  if (
+    aggregatedHistoricalSummaries.length > 0 &&
+    aggregatedHistoricalSummaries.every(({ totalCollateralValue }) => totalCollateralValue <= 0n)
+  ) {
+    throw new Error('Historical market summary has no collateral value');
+  }
 
   return aggregatedHistoricalSummaries;
 };

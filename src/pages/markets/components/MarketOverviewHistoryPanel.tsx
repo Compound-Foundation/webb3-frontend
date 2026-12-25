@@ -11,10 +11,16 @@ type MarketOverviewHistoryPanelProps = {
 const MarketOverviewHistoryPanel = ({ historicalMarketSummaries }: MarketOverviewHistoryPanelProps) => {
   const [selectedIndex, setSelectedIndex] = useState<number | undefined>(undefined);
 
-  // This should never happen, but if it ever does,
-  // we don't want to have a runtime crash
+  // Empty history keeps the panel's layout, so the table below does not move
   if (historicalMarketSummaries.length === 0) {
-    return null;
+    return (
+      <div className="market-overview-history-panel hero-panel">
+        <Overview totalSupply="—" earning="—" borrowing="—" collateral="—" />
+        <div className="market-overview-history-panel__graph market-overview-history-panel__graph--unavailable">
+          <p className="body text-color--2">Market history is temporarily unavailable.</p>
+        </div>
+      </div>
+    );
   }
 
   const {
@@ -27,38 +33,12 @@ const MarketOverviewHistoryPanel = ({ historicalMarketSummaries }: MarketOvervie
 
   return (
     <div className="market-overview-history-panel hero-panel">
-      <div className="market-overview-history-panel__overview L1">
-        <div>
-          <label className="label text-color--2">Total Supply</label>
-          <h1 className="heading heading--emphasized L0">{formatValueInDollars(PRICE_PRECISION, totalSupply)}</h1>
-        </div>
-
-        <div className="market-overview-history-panel__overview__breakdown L2">
-          <div>
-            <label className="label text-color--supply">
-              <div className="market-overview-history-panel__dot" />
-              Earning
-            </label>
-            <h2 className="heading heading--emphasized">{formatValueInDollars(PRICE_PRECISION, totalEarnValue)}</h2>
-          </div>
-          <div>
-            <label className="label text-color--borrow">
-              <div className="market-overview-history-panel__dot" />
-              Borrowing
-            </label>
-            <h2 className="heading heading--emphasized">{formatValueInDollars(PRICE_PRECISION, totalBorrowValue)}</h2>
-          </div>
-          <div>
-            <label className="label text-color--2">
-              <div className="market-overview-history-panel__dot" />
-              Collateral
-            </label>
-            <h2 className="heading heading--emphasized">
-              {formatValueInDollars(PRICE_PRECISION, totalCollateralValue)}
-            </h2>
-          </div>
-        </div>
-      </div>
+      <Overview
+        totalSupply={formatValueInDollars(PRICE_PRECISION, totalSupply)}
+        earning={formatValueInDollars(PRICE_PRECISION, totalEarnValue)}
+        borrowing={formatValueInDollars(PRICE_PRECISION, totalBorrowValue)}
+        collateral={formatValueInDollars(PRICE_PRECISION, totalCollateralValue)}
+      />
 
       <Graph
         historicalMarketSummaries={historicalMarketSummaries}
@@ -68,6 +48,45 @@ const MarketOverviewHistoryPanel = ({ historicalMarketSummaries }: MarketOvervie
     </div>
   );
 };
+
+type OverviewProps = {
+  totalSupply: string;
+  earning: string;
+  borrowing: string;
+  collateral: string;
+};
+const Overview = ({ totalSupply, earning, borrowing, collateral }: OverviewProps) => (
+  <div className="market-overview-history-panel__overview L1">
+    <div>
+      <label className="label text-color--2">Total Supply</label>
+      <h1 className="heading heading--emphasized L0">{totalSupply}</h1>
+    </div>
+
+    <div className="market-overview-history-panel__overview__breakdown L2">
+      <div>
+        <label className="label text-color--supply">
+          <div className="market-overview-history-panel__dot" />
+          Earning
+        </label>
+        <h2 className="heading heading--emphasized">{earning}</h2>
+      </div>
+      <div>
+        <label className="label text-color--borrow">
+          <div className="market-overview-history-panel__dot" />
+          Borrowing
+        </label>
+        <h2 className="heading heading--emphasized">{borrowing}</h2>
+      </div>
+      <div>
+        <label className="label text-color--2">
+          <div className="market-overview-history-panel__dot" />
+          Collateral
+        </label>
+        <h2 className="heading heading--emphasized">{collateral}</h2>
+      </div>
+    </div>
+  </div>
+);
 
 type GraphProps = {
   historicalMarketSummaries: HistoricalMarketSummaries;
@@ -200,12 +219,12 @@ export const MarketOverviewHistoryPanelLoading = () => {
   return (
     <div className="hero-panel">
       <div className="market-overview-history-panel__overview L1">
-        <h1 className="placeholder-content" style={{ width: '7rem', height: '4.5rem' }}></h1>
+        <h1 className="placeholder-content" style={{ width: '7rem', height: '4.375rem' }}></h1>
 
         <div className="market-overview-history-panel__overview__breakdown L2">
-          <div className="placeholder-content" style={{ height: '3rem' }}></div>
-          <div className="placeholder-content" style={{ height: '3rem' }}></div>
-          <div className="placeholder-content" style={{ height: '3rem' }}></div>
+          <div className="placeholder-content" style={{ height: '2.875rem' }}></div>
+          <div className="placeholder-content" style={{ height: '2.875rem' }}></div>
+          <div className="placeholder-content" style={{ height: '2.875rem' }}></div>
         </div>
       </div>
 

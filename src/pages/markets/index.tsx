@@ -22,7 +22,11 @@ const MarketOverview = () => {
 
   return (
     <div className="page">
-      <MarketOverviewHistoryPanel historicalMarketSummaries={state.historicalMarketSummaries} />
+      {state.historicalMarketSummaries === undefined ? (
+        <MarketOverviewHistoryPanelLoading />
+      ) : (
+        <MarketOverviewHistoryPanel historicalMarketSummaries={state.historicalMarketSummaries} />
+      )}
       <MarketOverviewPanels
         latestMarketSummaries={state.latestMarketSummaries}
         institutionalWhitelistStatus={whitelistStatus}

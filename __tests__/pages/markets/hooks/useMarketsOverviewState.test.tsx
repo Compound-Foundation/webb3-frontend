@@ -1,16 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { getAddress } from 'ethers/lib/utils';
+import { DefaultBodyType } from 'msw';
 import { ReactNode } from 'react';
 
 import { CHAINS } from '@constants/chains';
 import RewardsStateContext from '@contexts/RewardsStateContext';
 import { queryWhitelistedSupply } from '@helpers/institutionalWhitelistedSupply';
-import { getLatestMarketSummaryEndpoint } from '@helpers/urls';
+import { getHistoricalMarketSummaryEndpoint, getLatestMarketSummaryEndpoint } from '@helpers/urls';
 import { useMarketsOverviewState } from '@pages/markets/hooks/useMarketsOverviewState';
 import { StateType } from '@types';
 
 import { rest, server } from '../../../../handlers/server';
+import mockHistoricalMarketSummaryResponse from '../../../mocks/mockHistoricalMarketSummaryResponse.json';
 import mockMarketListResponse from '../../../mocks/mockMarketListResponse.json';
 
 // The hook reads each institutional market's whitelisted supply over RPC. The tests answer for it,
@@ -422,5 +424,132 @@ describe('useMarketsOverview', () => {
       CHAINS[institutionalEntry.chain_id].url,
       expect.objectContaining({ institutional: true, marketAddress: getAddress(institutionalEntry.comet.address) })
     );
+  });
+
+  describe('while the history is missing', () => {
+    let queryClient: QueryClient;
+
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <RewardsStateContext.Provider value={[StateType.Hydrated, []]}>{children}</RewardsStateContext.Provider>
+      </QueryClientProvider>
+    );
+
+    const serveHistory = (body: DefaultBodyType, status = 200) =>
+      server.use(
+        rest.get(getHistoricalMarketSummaryEndpoint(), (_req, res, ctx) => res(ctx.status(status), ctx.json(body)))
+      );
+
+    // A request that stays open until the returned function is called
+    const holdResponse = (endpoint: string, body: DefaultBodyType) => {
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      server.use(
+        rest.get(endpoint, async (_req, res, ctx) => {
+          await released;
+          return res(ctx.json(body));
+        })
+      );
+      return release;
+    };
+
+    const renderOverview = () => renderHook(() => useMarketsOverviewState(), { wrapper }).result;
+    const refetchHistory = () => act(() => queryClient.refetchQueries({ queryKey: ['historicalMarketSummaries'] }));
+
+    beforeEach(() => {
+      queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
+    });
+
+    afterEach(() => queryClient.clear());
+
+    test('publishes the table before the history arrives', async () => {
+      const releaseHistory = holdResponse(getHistoricalMarketSummaryEndpoint(), mockHistoricalMarketSummaryResponse);
+      const result = renderOverview();
+
+      await waitFor(() => expect(result.current[0]).toBe(StateType.Hydrated));
+      expect(result.current[1]?.latestMarketSummaries).toHaveLength(7);
+      expect(result.current[1]?.historicalMarketSummaries).toBeUndefined();
+
+      releaseHistory();
+      await waitFor(() => expect(result.current[1]?.historicalMarketSummaries).toHaveLength(30));
+    });
+
+    const [entry] = mockHistoricalMarketSummaryResponse;
+    test.each([
+      ['a 500 with a JSON body', { error: 'internal' }, 500],
+      ['a 500 with a list body', [], 500],
+      ['a 200 that is not a list', { error: 'internal' }, 200],
+      ['a 200 that is null', null, 200],
+      ['a 200 with an entry that is not a summary', [{ chain_id: 1 }], 200],
+      ['a 200 with an unreadable date', [{ ...entry, date: 'yesterday' }], 200],
+      ['a 200 without a date', [{ ...entry, date: undefined }], 200],
+      ['a 200 without collateral values', [{ ...entry, total_collateral_value: undefined }], 200],
+    ])('keeps the table through %s and recovers the history on a later refetch', async (_name, body, status) => {
+      serveHistory(body, status);
+      const result = renderOverview();
+
+      await waitFor(() => expect(result.current[1]?.historicalMarketSummaries).toEqual([]));
+      expect(result.current[1]?.latestMarketSummaries).toHaveLength(7);
+
+      serveHistory(mockHistoricalMarketSummaryResponse);
+      await refetchHistory();
+      await waitFor(() => expect(result.current[1]?.historicalMarketSummaries).toHaveLength(30));
+    });
+
+    test('requests the history without waiting for the summary, and still drops unlisted markets', async () => {
+      const unlisted = { ...entry, comet: { address: '0x00000000000000000000000000000000000000aa' } };
+      serveHistory([unlisted, entry]);
+      const releaseSummary = holdResponse(getLatestMarketSummaryEndpoint(), mockMarketListResponse);
+      const result = renderOverview();
+
+      await waitFor(() => expect(queryClient.getQueryData(['historicalMarketSummaries'])).toBeDefined());
+      expect(result.current).toEqual([StateType.Loading]);
+
+      releaseSummary();
+      await waitFor(() => expect(result.current[0]).toBe(StateType.Hydrated));
+      const withUnlisted = result.current[1]?.historicalMarketSummaries;
+      expect(withUnlisted).toHaveLength(1);
+
+      serveHistory([entry]);
+      await refetchHistory();
+      expect(result.current[1]?.historicalMarketSummaries).toEqual(withUnlisted);
+    });
+
+    test.each([
+      ['is pending', undefined],
+      ['fails', 500],
+      ['is malformed', 200],
+    ])('keeps the loaded history while a refetch %s', async (_name, status) => {
+      const result = renderOverview();
+      await waitFor(() => expect(result.current[1]?.historicalMarketSummaries).toHaveLength(30));
+
+      if (status === undefined) {
+        const release = holdResponse(getHistoricalMarketSummaryEndpoint(), mockHistoricalMarketSummaryResponse);
+        act(() => void queryClient.refetchQueries({ queryKey: ['historicalMarketSummaries'] }));
+        await waitFor(() => expect(queryClient.isFetching()).toBe(1));
+        expect(result.current[1]?.historicalMarketSummaries).toHaveLength(30);
+        release();
+        await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      } else {
+        serveHistory({ error: 'internal' }, status);
+        await refetchHistory();
+      }
+
+      expect(result.current[1]?.historicalMarketSummaries).toHaveLength(30);
+    });
+
+    test('still waits for the whitelisted supply read', async () => {
+      server.use(rest.get(getLatestMarketSummaryEndpoint(), (_req, res, ctx) => res(ctx.json(mockMarketListResponse))));
+      let answerRead: (value: undefined) => void = () => undefined;
+      mockQueryWhitelistedSupply.mockReturnValue(new Promise((resolve) => (answerRead = resolve)));
+      const result = renderOverview();
+
+      await waitFor(() => expect(mockQueryWhitelistedSupply).toHaveBeenCalled());
+      await waitFor(() => expect(queryClient.getQueryData(['historicalMarketSummaries'])).toBeDefined());
+      expect(result.current).toEqual([StateType.Loading]);
+
+      await act(async () => answerRead(undefined));
+      await waitFor(() => expect(result.current[0]).toBe(StateType.Hydrated));
+    });
   });
 });
