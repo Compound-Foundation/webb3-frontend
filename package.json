@@ -6,7 +6,8 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && node scripts/check-production-react.js dist",
+    "build": "tsc && yarn build:bundle",
+    "build:bundle": "vite build && node scripts/check-production-react.js dist",
     "preview": "vite preview",
     "export:extra": "mkdir ./out/markets && cp ./out/markets.html ./out/markets/index.html",
     "sleuth": "forge build --via-ir --use 0.8.25 --evm-version paris --optimize --optimizer-runs 200 --root ./src/helpers -C sleuth -o sleuth/out",
