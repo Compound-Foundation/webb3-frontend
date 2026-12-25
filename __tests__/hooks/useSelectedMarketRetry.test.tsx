@@ -1,3 +1,4 @@
+import '../../handlers/setup';
 import { BigNumber } from '@ethersproject/bignumber';
 import { JsonRpcProvider } from '@ethersproject/providers';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

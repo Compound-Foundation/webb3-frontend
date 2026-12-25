@@ -1,3 +1,4 @@
+import '../../handlers/setup';
 import { screenAddress } from '@helpers/screening';
 
 import { SCREENING_URL } from '../../envVars';

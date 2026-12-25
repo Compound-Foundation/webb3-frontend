@@ -1,3 +1,4 @@
+import '../../../../handlers/setup';
 import { renderHook, waitFor } from '@testing-library/react';
 import { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
