@@ -186,7 +186,7 @@ export const queryCometDataWithAccount = (
   market: MarketData | MarketDataLoaded,
   account: string
 ): Promise<CometWithAccountStateResponse> => {
-  const provider = new StaticJsonRpcProvider(providerConnection);
+  const provider = new StaticJsonRpcProvider(providerConnection, market.chainInformation.chainId);
   const sleuth = new Sleuth(provider, getSleuthOptions(market.chainInformation.chainId));
 
   const nativeTokenToUsdPriceFeed = getBaseAssetPriceFeed(market);

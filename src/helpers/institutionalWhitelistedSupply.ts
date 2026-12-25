@@ -63,7 +63,7 @@ export async function queryWhitelistedSupply(
 
   const { deadline, cancel } = rejectAfter(WHITELISTED_SUPPLY_READ_TIMEOUT_MS);
   try {
-    const provider = new StaticJsonRpcProvider(providerConnection);
+    const provider = new StaticJsonRpcProvider(providerConnection, market.chainInformation.chainId);
     const sleuth = new Sleuth(provider, getSleuthOptions(market.chainInformation.chainId));
     const response = await Promise.race([
       sleuth.fetch<WhitelistedSupplyResponse, WhitelistedSupplyQueryArgs>(QUERY, [

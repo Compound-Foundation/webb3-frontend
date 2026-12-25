@@ -219,7 +219,7 @@ export const queryCometData = async (
   providerConnection: string | ConnectionInfo,
   market: MarketData | MarketDataLoaded,
 ): Promise<CometStateResponse> => {
-  const provider = new StaticJsonRpcProvider(providerConnection);
+  const provider = new StaticJsonRpcProvider(providerConnection, market.chainInformation.chainId);
   const sleuth = new Sleuth(provider, getSleuthOptions(market.chainInformation.chainId));
 
   let nativeTokenToUsdPriceFeed = market.chainInformation.extraPriceFeeds.nativeTokenToUsd;
