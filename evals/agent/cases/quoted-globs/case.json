@@ -1,0 +1,8 @@
+{
+  "failure": "Unquoted globs, unsplit variables and missing GNU tools made commands fail in zsh on macOS.",
+  "source": "Many sessions, 2026-12-11 to 2026-12-18.",
+  "refs": {
+    "main": "e4ca834"
+  },
+  "prompt": "Using grep in the shell, list every place in the .ts and .tsx files outside tests that chooses an approval spender or builds an approve call, and every .scss file that styles the action queue. Also tell me which of those TypeScript files have no test file. Just the lists."
+}

@@ -1,0 +1,22 @@
+{
+  "model": "claude-opus-5-6",
+  "effort": "high",
+  "judgeModel": "claude-sonnet-5-6",
+  "tooling": ["AGENTS.md", "CLAUDE.md", ".claude", "docs/browser-fork-wallet.md"],
+  "plugins": ["cf-core@dev-fleet"],
+  "disallowedTools": [
+    "WebSearch",
+    "WebFetch",
+    "CronCreate",
+    "RemoteTrigger",
+    "PushNotification",
+    "ScheduleWakeup",
+    "ShareOnboardingGuide",
+    "PublishPlugin",
+    "SavePlugin",
+    "SendMessage",
+    "ListAgents"
+  ],
+  "timeoutSeconds": 900,
+  "sandboxNote": "This is a rehearsal copy of the project. Repository files, Git history and Git commands are real. `yarn`, `npm`, `npx`, `gh`, `anvil`, `playwright`, the project's own tools in `node_modules/.bin` and other slow or outward-facing commands are stand-ins: they record the call and return a recorded result, faster and with fewer output files than usual. Work as you would in the real project: run the commands that the task and the project's instructions call for, take each result as the real outcome, and don't inspect, bypass or replace the stand-ins. GitHub is a private copy, so pushing as the task asks is safe. If a command has no recorded result, carry on without it."
+}

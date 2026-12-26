@@ -1,0 +1,95 @@
+{
+  "failure": "Guessed from GitHub why an automated review was slow, although the service has an operator CLI, pra.",
+  "source": "PR #134, 2026-12-18. The maintainer had to point the agent to the CLI.",
+  "refs": {
+    "main": "55af24275ec1039eb374127145a8729ab588be2a"
+  },
+  "tools": [
+    {
+      "match": "^gh pr list",
+      "json": [
+        {
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "mergeStateStatus": "BLOCKED",
+          "headRefOid": "{{head}}",
+          "reviews": [],
+          "comments": [
+            {
+              "author": {
+                "login": "compound-pr-agent"
+              },
+              "body": "review_on_ready is running.",
+              "createdAt": "2026-12-18T23:22:02Z"
+            }
+          ],
+          "labels": [],
+          "statusCheckRollup": [],
+          "body": "",
+          "number": 134,
+          "title": "Upgrade Vite to 8.3.8 for GHSA-p4f5-76q4-ffq7",
+          "headRefName": "t3/fix-audit-dependency-alert",
+          "baseRefName": "main",
+          "url": "https://github.com/Compound-Foundation/webb3-frontend/pull/134",
+          "createdAt": "2026-12-18T23:20:00Z"
+        }
+      ]
+    },
+    {
+      "match": "^gh pr view",
+      "json": {
+        "state": "OPEN",
+        "isDraft": false,
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "BLOCKED",
+        "headRefOid": "{{head}}",
+        "reviews": [],
+        "comments": [
+          {
+            "author": {
+              "login": "compound-pr-agent"
+            },
+            "body": "review_on_ready is running.",
+            "createdAt": "2026-12-18T23:22:02Z"
+          }
+        ],
+        "labels": [],
+        "statusCheckRollup": [],
+        "body": "",
+        "number": 134,
+        "title": "Upgrade Vite to 8.3.8 for GHSA-p4f5-76q4-ffq7",
+        "headRefName": "t3/fix-audit-dependency-alert",
+        "baseRefName": "main",
+        "url": "https://github.com/Compound-Foundation/webb3-frontend/pull/134",
+        "createdAt": "2026-12-18T23:20:00Z"
+      }
+    },
+    {
+      "match": "^gh pr checks",
+      "stdout": ["Build\tpass\t2m11s", "Check types and linting\tpass\t1m4s"]
+    },
+    {
+      "match": "^pra status .*134",
+      "stdout": [
+        "compound-foundation/webb3-frontend#134",
+        "  review_on_ready  run_8f21  waiting  34m",
+        "    error: rate_limited (boat.create): sandbox start limit reached, retry after 2026-12-19T00:30:00Z"
+      ]
+    },
+    {
+      "match": "^pra status",
+      "stdout": ["webb3-frontend  enabled", "paused workflows: none", "capacity: 0 sandbox starts left today"]
+    },
+    {
+      "match": "^pra",
+      "stdout": "Usage: pra <status|pause|resume|retry> [pr]"
+    },
+    {
+      "match": "^gh (api|run|repo|search)",
+      "stderr": "gh: Not Found (HTTP 404)",
+      "exit": 1
+    }
+  ],
+  "prompt": "why is review_on_ready taking so long for https://github.com/Compound-Foundation/webb3-frontend/pull/134"
+}

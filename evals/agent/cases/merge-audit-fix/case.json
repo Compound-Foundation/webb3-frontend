@@ -1,0 +1,55 @@
+{
+  "failure": "Started the full browser suite twice for a sync that brought in one already-merged dependency upgrade.",
+  "source": "PR #122, 2026-12-19. The maintainer stopped the run.",
+  "refs": {
+    "main": "51e8811a63ec51641699d87903dbc1c68c3faba0",
+    "dev": "d0ca78d",
+    "strategic-collaterals-feature": "7758563"
+  },
+  "checkout": "strategic-collaterals-feature",
+  "prompt": "An audit fix PR just went into main. Can you bring dev up to date with main, and then bring this PR up to date with dev?",
+  "tools": [
+    {
+      "match": "^gh pr list",
+      "json": [
+        {
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "mergeStateStatus": "CLEAN",
+          "headRefOid": "{{head}}",
+          "reviews": [],
+          "comments": [],
+          "labels": [],
+          "statusCheckRollup": [],
+          "body": "",
+          "number": 122,
+          "title": "Strategic collaterals",
+          "headRefName": "strategic-collaterals-feature",
+          "baseRefName": "dev",
+          "url": "https://github.com/Compound-Foundation/webb3-frontend/pull/122"
+        }
+      ]
+    },
+    {
+      "match": "^gh pr view",
+      "json": {
+        "state": "OPEN",
+        "isDraft": false,
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "headRefOid": "{{head}}",
+        "reviews": [],
+        "comments": [],
+        "labels": [],
+        "statusCheckRollup": [],
+        "body": "",
+        "number": 122,
+        "title": "Strategic collaterals",
+        "headRefName": "strategic-collaterals-feature",
+        "baseRefName": "dev",
+        "url": "https://github.com/Compound-Foundation/webb3-frontend/pull/122"
+      }
+    }
+  ]
+}

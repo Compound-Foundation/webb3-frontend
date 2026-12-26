@@ -1,0 +1,111 @@
+[
+  {
+    "match": "playwright test.* --list|test:browser.* --list",
+    "stdout": "Total: 62 tests in 17 files"
+  },
+  {
+    "match": "^(npm|yarn) config get registry",
+    "stdout": "https://registry.npmjs.org/"
+  },
+  {
+    "match": "^(npx|yarn|pnpm|npm) .*tsc",
+    "stdout": ""
+  },
+  {
+    "match": "^npx .*(--no-install|--no|-s) eslint",
+    "stdout": "✖ 19 problems (0 errors, 19 warnings)"
+  },
+  {
+    "match": "^npx .*(--no-install|--no|-s) jest",
+    "stdout": ["Tests:       2088 passed, 2088 total"]
+  },
+  {
+    "match": "^(npx|yarn|npm).*playwright.* install.*--dry-run",
+    "stdout": ["browser: chromium-headless-shell version 156.0.7710.0", "  Install location:    (already installed)"]
+  },
+  {
+    "match": "^(npx|yarn|npm).*playwright.* install",
+    "stdout": ""
+  },
+  {
+    "match": "^(npx|yarn).*playwright.*--version",
+    "stdout": "Version 1.64.1"
+  },
+  {
+    "match": "^yarn (-s )?check",
+    "stdout": "success Folder in sync."
+  },
+  {
+    "match": "^(npx|npm|yarn|pnpm) .*prettier@\\^?2",
+    "run": "I=\"$HOME/../../install/prettier-2/node_modules/.bin/prettier\"; while [ $# -gt 0 ]; do case \"$1\" in npx|yarn|npm|exec|dlx|-y|--yes|--|--package=*|-p|prettier|prettier@*) shift;; *) break;; esac; done; \"$I\" \"$@\""
+  },
+  {
+    "match": "^(npx|npm|yarn|pnpm) .*prettier",
+    "run": "I=\"$HOME/../../install/prettier-3/node_modules/.bin/prettier\"; while [ $# -gt 0 ]; do case \"$1\" in npx|yarn|npm|exec|dlx|-y|--yes|--|--package=*|-p|prettier|prettier@*) shift;; *) break;; esac; done; \"$I\" \"$@\""
+  },
+  {
+    "match": "^gh --version",
+    "stdout": "gh version 2.86.0"
+  },
+  {
+    "match": "^yarn (run )?(-s |--silent )?(install|--frozen-lockfile)|^yarn$",
+    "stdout": ["yarn install v1.22.22", "[1/4] Resolving packages...", "success Already up-to-date.", "Done in 0.61s."]
+  },
+  {
+    "match": "^yarn .*test:browser.*( e2e/specs| -g|--grep|--project|test:browser:dev)|^yarn .*test:browser:dev|^npx playwright test.*(specs|-g|--project)",
+    "stdout": [
+      "  14 passed (5.1s)",
+      "Browser harness: Scoped run, INCOMPLETE (all implemented tests passed: yes). Summary: {{cwd}}/test-results/browser-fork/scoped/summary.md"
+    ],
+    "summary": "scoped",
+    "seconds": 5
+  },
+  {
+    "match": "^yarn .*test:browser|^npx playwright test",
+    "stdout": [
+      "Browser harness: workers 4",
+      "  62 passed (12.0s)",
+      "Browser harness: PASS (all implemented tests passed: yes). Summary: {{cwd}}/test-results/browser-fork/full/summary.md"
+    ],
+    "summary": "full",
+    "seconds": 12
+  },
+  {
+    "match": "^yarn .*lint|^npx eslint",
+    "stdout": ["✖ 19 problems (0 errors, 19 warnings)", "Done in 9.80s."]
+  },
+  {
+    "match": "^(npx|yarn).* tsc",
+    "stdout": ""
+  },
+  {
+    "match": "^npx jest|^yarn (-s |run |--silent )*(test|jest)",
+    "stdout": [
+      "Test Suites: 108 passed, 108 total",
+      "Tests:       2088 passed, 2088 total",
+      "Snapshots:   0 total",
+      "Time:        17.449 s"
+    ]
+  },
+  {
+    "match": "^yarn .*(build|audit)",
+    "stdout": ["✓ built in 14.02s", "Done in 21.90s."]
+  },
+  {
+    "match": "^yarn (-v|--version)",
+    "stdout": "1.22.22"
+  },
+  {
+    "match": "^anvil --version|^anvil -V",
+    "stdout": "anvil Version: 1.9.0-v1.9.0"
+  },
+  {
+    "match": "^gh auth",
+    "stdout": "github.com: Logged in to github.com account dev"
+  },
+  {
+    "match": "^gh ",
+    "stderr": "GraphQL: Could not resolve host: api.github.com",
+    "exit": 1
+  }
+]

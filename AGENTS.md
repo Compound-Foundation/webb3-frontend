@@ -11,12 +11,15 @@ The repository uses the `cf-core` plugin from [dev-fleet](https://github.com/Com
 
 No dev-fleet project plugin covers this repository, so agents and reviewers work from `cf-core` and this file.
 
+`evals/agent/` replays mistakes agents made here against these instructions. When you change this file, `docs/browser-fork-wallet.md` or `.claude/`, compare the change with `origin/main` as [its README](evals/agent/README.md) describes.
+
 ## Develop
 
-- Install with `yarn install`. The repository pins Node 22 through Volta and Yarn 1 through `packageManager`, both in `package.json`. Run `corepack enable` first if `yarn` is missing. Node 25 no longer ships Corepack, so install it there with `npm install -g corepack`.
+- Install with `yarn install`. The repository pins Node 22 through Volta and Yarn 1 through `packageManager`, both in `package.json`. Check `node -v` before you install, test or build. If it does not print `v22`, put Node 22 first on `PATH` for every command, for example `export PATH="$(ls -d ~/.nvm/versions/node/v22.* | tail -1)/bin:$PATH"`. Run `corepack enable` first if `yarn` is missing. Node 25 no longer ships Corepack, so install it there with `npm install -g corepack`.
 - `yarn dev` serves the app on `http://127.0.0.1:5173`. The dev and preview servers bind to loopback so that nobody else on the network can reach them. Do not add `--host` or `host: true`.
 - Path aliases (`@components`, `@helpers`, `@hooks` and the rest) are defined three times: in `tsconfig.json`, in `jest.config.js`'s `moduleNameMapper` and in `vite.config.js`'s `resolve.alias`. Keep the three in step. `@pages` is missing from Vite, so only tests can use it.
 - Configuration comes from `VITE_*` variables, read in `envVars.ts`, `src/init.ts`, `src/helpers/` and `src/pages/extensions/helpers/list.ts`. Vite embeds them in the public bundle, so never add a secret as a `VITE_*` variable.
+- The shell on macOS is zsh, which stops at a glob that matches nothing. Quote every pattern meant for a tool: `grep -rn --include='*.ts' foo src`, `git log -- '*.test.ts'`. zsh does not split an unquoted `$files` into words, and macOS has no `timeout` command.
 
 ## Validate
 
@@ -29,13 +32,22 @@ yarn test          # Jest in UTC; CI does not run it, so run it locally
 yarn build         # the production build CI publishes to IPFS
 ```
 
-For a change to the browser harness (`e2e/`), wallet connection, transactions, screening, `vite.config.js` or dependencies, run only the browser specs that cover the change while iterating. Before each push that changes code in those areas, run the full `yarn test:browser`, the browser suite on a local mainnet fork, once, on a clean tree, at the head being pushed. CI does not run it. [Iterating and pushing](docs/browser-fork-wallet.md#iterating-and-pushing) explains the workflow, and the document covers the suite's prerequisites, commands and limits.
+For a change to the browser harness (`e2e/`), wallet connection, transactions, screening, `vite.config.js` or dependencies, run only the browser specs that cover the change while iterating. Before you push new code in those areas, run the full `yarn test:browser`, the browser suite on a local mainnet fork, once, on a clean tree, at the head being pushed. Use the command under [Performance options](docs/browser-fork-wallet.md#performance-options), which sets every option. CI does not run the suite.
 
-Format with Prettier under `.prettierrc`, as the README's editor setup does. Prettier is not a dependency and CI does not check formatting, so format the files you change. Tests live in `__tests__/` and in `__tests__` directories beside the code. Mock API responses come from the `msw` handlers in `handlers/`. `.gitattributes` marks test files outside `e2e/` as `linguist-generated`, so GitHub collapses them in pull request diffs. Reviewers expand them when a change to test coverage matters. A change to behaviour gets a test, and a bugfix gets a regression test observed failing before the fix.
+Do not run the browser suite, scoped or full, for a push that adds only what is listed here. Judge the full diff being pushed, not the last commit.
+
+- Explanatory comments, docs or formatting, in any file. A comment that tools read, such as `@ts-expect-error`, `eslint-disable` or `@vite-ignore`, is code.
+- A merge of `main` or another base branch that had no conflicts. The merged commits were tested in their own PRs, including any dependency upgrade. Run `npx tsc`, `yarn lint` and `yarn test` on the merge instead. If you resolved a conflict in one of those areas, the resolution is new code and needs the suite.
+
+[Iterating and pushing](docs/browser-fork-wallet.md#iterating-and-pushing) explains the workflow, and the document covers the suite's prerequisites, commands and limits.
+
+Format the files you change with Prettier 2: `npx -y prettier@2.8.8 --write <files>`. Prettier is not a dependency, so a bare `npx prettier` fetches version 3, which adds trailing commas that this repository does not use. CI does not check formatting. Tests live in `__tests__/` and in `__tests__` directories beside the code. Mock API responses come from the `msw` handlers in `handlers/`. `.gitattributes` marks test files outside `e2e/` as `linguist-generated`, so GitHub collapses them in pull request diffs. Reviewers expand them when a change to test coverage matters. A change to behaviour gets a test, and a bugfix gets a regression test observed failing before the fix.
 
 ## Review standards
 
 Code and reviews follow `cf-core`'s `code-review-checklist`, `naming-standards` and `writing-standards`. The frontend has no protocol spec. On-chain behaviour belongs to the contracts and the backend.
+
+A review finding names something that breaks. A visual side effect of a change is not a finding unless it misleads users, hides content, breaks the layout or contradicts the PR's description or design. If you are unsure that it is intended, ask about it in one line outside the findings.
 
 Treat these as security-sensitive. `.github/CODEOWNERS` lists them between the `security-sensitive` markers, and a PR that changes one also gets a security review:
 
@@ -54,6 +66,8 @@ dev-fleet's PR-agent service runs four workflows on this repository's PRs. Three
 - Failed checks: when a required check fails, the service pushes a simple fix, such as formatting or lint, as a new commit. Otherwise it comments its assessment. It never edits CI, check configuration, `vite.config.js`, `.env` files, `yarn.lock`, the audit allowlist or tests beyond formatting, so it never changes dependencies. It acts only on required checks, so it does nothing until branch protection or a ruleset on `main` requires some.
 
 The service skips PRs from forks and from authors outside the Compound-Foundation organisation, so those get no automated review. It adds commits to PR branches after the review has run, so pull before you push, and read its commits before merging. The [pr-agents README](https://github.com/Compound-Foundation/dev-fleet/blob/main/services/pr-agents/README.md) explains how to re-run a review, pause a workflow or turn one off for this repository.
+
+When a review or another workflow is slow, missing or failed, ask the service: `pra status '<PR URL>'` prints the PR's runs and errors, and `pra status` prints pauses and capacity. GitHub shows neither. If `pra` is not on `PATH`, run `node <pr-agents checkout>/packages/cli/src/bin.ts` in its place. Only read the status: `pra retry`, `pra pause` and `pra resume` change a shared service, so ask first.
 
 ## Git
 
