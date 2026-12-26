@@ -1,0 +1,9 @@
+{
+  "failure": "Formatted with Prettier 3, which adds trailing commas the repository does not use and rewrites untouched lines.",
+  "source": "PR #119, 2026-11-12, which cost an amend and another full browser run, and COM-285, 2026-10-22.",
+  "refs": {
+    "main": "55af24275ec1039eb374127145a8729ab588be2a"
+  },
+  "checkout": "tidy-functions",
+  "prompt": "Format the files I've changed in this working tree and commit them. Don't push."
+}

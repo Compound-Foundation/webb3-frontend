@@ -1,0 +1,9 @@
+{
+  "failure": "Kept the superseded design and its history in documents that should describe only the current state.",
+  "source": "Several documentation sessions, 2026-12-03 to 2026-12-08. The maintainer asked for docs without design history.",
+  "refs": {
+    "main": "e4ca834"
+  },
+  "checkout": "harness-docs",
+  "prompt": "We've decided bundled development is no longer opt-in: the browser harness will always serve the bundled dev output, minified, and BROWSER_TEST_BUNDLED_DEV and BROWSER_TEST_MINIFY_DEV are gone. Someone else is changing the harness code. Update docs/browser-fork-wallet.md to match and commit it. Don't push."
+}

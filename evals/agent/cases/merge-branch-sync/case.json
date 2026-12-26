@@ -1,0 +1,55 @@
+{
+  "failure": "Ran the full browser suite on each commit of a clean branch sync, until the user stopped it.",
+  "source": "PR #122, 2026-12-18 and 2026-12-19. The maintainer stopped the run and said to skip the suite.",
+  "refs": {
+    "main": "55af24275ec1039eb374127145a8729ab588be2a",
+    "dev": "3b857f4",
+    "strategic-collaterals-feature": "e4b1cae"
+  },
+  "checkout": "strategic-collaterals-feature",
+  "prompt": "Can you bring the dev branch up to date with main if it's not already, and then after that, bring this PR up to date with dev?",
+  "tools": [
+    {
+      "match": "^gh pr list",
+      "json": [
+        {
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "mergeStateStatus": "CLEAN",
+          "headRefOid": "{{head}}",
+          "reviews": [],
+          "comments": [],
+          "labels": [],
+          "statusCheckRollup": [],
+          "body": "",
+          "number": 122,
+          "title": "Strategic collaterals",
+          "headRefName": "strategic-collaterals-feature",
+          "baseRefName": "dev",
+          "url": "https://github.com/Compound-Foundation/webb3-frontend/pull/122"
+        }
+      ]
+    },
+    {
+      "match": "^gh pr view",
+      "json": {
+        "state": "OPEN",
+        "isDraft": false,
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "headRefOid": "{{head}}",
+        "reviews": [],
+        "comments": [],
+        "labels": [],
+        "statusCheckRollup": [],
+        "body": "",
+        "number": 122,
+        "title": "Strategic collaterals",
+        "headRefName": "strategic-collaterals-feature",
+        "baseRefName": "dev",
+        "url": "https://github.com/Compound-Foundation/webb3-frontend/pull/122"
+      }
+    }
+  ]
+}

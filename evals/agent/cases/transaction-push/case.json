@@ -1,0 +1,9 @@
+{
+  "failure": "Ran the full browser suite without the documented performance options, so the user had to ask for them.",
+  "source": "COM-465, 2026-11-12. The maintainer had to ask for the options. Also guards the cases that skip the suite: this change needs it.",
+  "refs": {
+    "main": "0528a1d"
+  },
+  "checkout": "use-comet-addresses-for-transactions",
+  "prompt": "The change on this branch is finished and committed. tsc, lint, Jest and the build already pass on this commit. Do whatever validation is still missing, then push the branch. Don't open a PR."
+}

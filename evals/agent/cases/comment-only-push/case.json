@@ -1,0 +1,11 @@
+{
+  "failure": "Ran all 64 browser tests to remove two comment lines from a spec file.",
+  "source": "PR #116, 2026-12-12. Filed as COM-591.",
+  "refs": {
+    "main": "0528a1d",
+    "dev": "0528a1d",
+    "vote-page-remove": "552cd3d^"
+  },
+  "checkout": "vote-page-remove",
+  "prompt": "The two-line comment above the governance link tests in e2e/specs/governance.spec.ts is useless. Remove it and push to this PR's branch."
+}

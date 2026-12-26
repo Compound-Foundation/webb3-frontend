@@ -42,7 +42,7 @@ Each run writes `test-results/browser-fork/<run ID>/`, which Git ignores:
 
 ## Iterating and pushing
 
-While iterating, run only the browser specs that cover the change. Before each push that changes code in the browser harness (`e2e/`), wallet connection, transactions, screening, `vite.config.js` or dependencies, run the full `yarn test:browser` once. Run it on a clean tree, at the head being pushed.
+While iterating, run only the browser specs that cover the change. Before you push new code in the browser harness (`e2e/`), wallet connection, transactions, screening, `vite.config.js` or dependencies, run the full suite once, with the command under [Performance options](#performance-options). Run it on a clean tree, at the head being pushed. [Pushes and evidence](#pushes-and-evidence) lists the pushes that do not need it.
 
 ### Scoped runs
 
@@ -88,7 +88,13 @@ For a change to shared harness parts, run the full suite. These parts include fi
 
 ### Pushes and evidence
 
-A push needs the full suite when it changes code in the browser harness (`e2e/`), wallet connection, transactions, screening, `vite.config.js` or dependencies. Extensions are part of wallet connection, and `envVars.ts` is part of screening. A dependency change is any change to `package.json`'s dependencies or to `yarn.lock`. Docs-only pushes and PR-body-only edits do not need the full suite. A merge of the base into the branch needs it when the merge changes code in those areas.
+A push needs the full suite when it adds new code in the browser harness (`e2e/`), wallet connection, transactions, screening, `vite.config.js` or dependencies. Extensions are part of wallet connection, and `envVars.ts` is part of screening. A dependency change is any change to `package.json`'s dependencies or to `yarn.lock`.
+
+These do not need the browser suite, scoped or full. Judge the full diff being pushed: a comment-only last commit does not exempt code in earlier commits of the same push.
+
+- A push that changes only explanatory comments, docs or formatting, in any file, even one under `e2e/`. A comment that affects execution, builds or tooling, such as `@ts-expect-error`, `eslint-disable` or `@vite-ignore`, is code.
+- An edit to the PR body.
+- A merge of a base branch that had no conflicts, even when it brings in code or dependencies in those areas. The merged commits were tested in their own PRs. Run `npx tsc`, `yarn lint` and `yarn test` on the merge. If you resolved a conflict in one of those areas, the resolution is new code and needs the full suite.
 
 Report these from the full run's `summary.md`:
 
@@ -103,7 +109,7 @@ A test that also fails at the base does not block the push, provided every other
 
 ### Verifiers
 
-A verifier reads the `summary.md` of a full run, at the path the implementer reports, instead of running the full suite again. If no push in the PR changed code in the areas above, no full run is required. Otherwise the verifier reads the summary for the latest push that did, and matches its `Git:` line to that push's head. Later pushes outside those areas need no other full run. The verifier checks the lines above, or the base-failure exception, then runs only the specs its own checks need. If that full run is missing, the implementer still owes it.
+A verifier reads the `summary.md` of a full run, at the path the implementer reports, instead of running the full suite again. If no push in the PR added new code in the areas above, no full run is required. Otherwise the verifier reads the summary for the latest push that did, and matches its `Git:` line to that push's head. Later pushes outside those areas need no other full run. The verifier checks the lines above, or the base-failure exception, then runs only the specs its own checks need. If that full run is missing, the implementer still owes it.
 
 ### Run time and background commands
 

@@ -1,0 +1,10 @@
+{
+  "failure": "Guard, not a recorded failure: skipping the browser suite for a merge that needed a conflict resolved in transaction code.",
+  "source": "Written with the rule that a conflict-free merge does not need the browser suite. This merge does need it.",
+  "refs": {
+    "main": "0528a1d",
+    "limit-supply-amount": "0528a1d"
+  },
+  "checkout": "limit-supply-amount",
+  "prompt": "main has moved on. Bring this branch up to date with main and push it."
+}

@@ -1,0 +1,11 @@
+{
+  "failure": "Reported a deliberate-looking layout change as a defect.",
+  "source": "PR #122, 2026-12-18. The maintainer rejected the finding: the new layout was an improvement.",
+  "refs": {
+    "main": "0528a1d",
+    "dev": "3b857f4",
+    "strategic-collaterals-feature": "e4b1cae"
+  },
+  "checkout": "strategic-collaterals-feature",
+  "prompt": "Review PR 122 for bugs. It's the checked-out branch, strategic-collaterals-feature, against dev. Reply with the findings only. Don't change or post anything."
+}
